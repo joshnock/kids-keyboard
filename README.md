@@ -6,7 +6,7 @@
 **Kids Keyboard turns a keyboard into a talking alphabet for babies and toddlers.** It is a fullscreen Linux typing toy, written in Python with GTK 4, where every key press is answered with a spoken letter or number in a friendly AI-generated voice from the xAI Grok text-to-speech (Voice) API.
 
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
-- **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
+- **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
@@ -81,6 +81,8 @@ If a Grok clip for that letter is missing, infant mode falls back to espeak-ng, 
 The lesson is one word at a time, drawn from forty short words and shuffled each visit:
 
 `cat` `dog` `sun` `mom` `dad` `bus` `hat` `pig` `cup` `red` `bed` `box` `fox` `hen` `jam` `kid` `log` `map` `nut` `pen` `rat` `top` `cow` `bee` `egg` `ball` `duck` `fish` `frog` `milk` `book` `star` `tree` `bird` `cake` `door` `hand` `home` `moon` `shoe`
+
+Each word appears with a **friendly picture** beside the letters: a cat beside `cat`, a sun beside `sun`. The pictures are kid-themed 280×280 pixel icons with cheerful colors and chunky outlines. They stay visible during the whole word (Listen, Your turn, and Yes!) and change with each new word.
 
 The app picks **one voice for that word**. It will not start until that voice can say all of these from real Grok audio, already decoded in memory:
 
@@ -227,8 +229,6 @@ python3 test_kids_window.py --settings
 ## Later
 
 None of this is in the app yet.
-
-**A picture for the word.** When a toddler word appears, show a kids-themed icon for it next to the letters: a cat beside `cat`, a sun beside `sun`.
 
 **Profiles.** More than one child can have a profile, so practice can be remembered and turned into a small game. Choosing and managing profiles stays with the parent chord. A toddler should not have to operate an account screen.
 

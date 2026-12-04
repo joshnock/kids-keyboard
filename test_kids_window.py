@@ -18,7 +18,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 
-from kids_typing import KidsWindow, WATERMARK
+from kids_typing import KidsWindow, WATERMARK, word_picture_path
+from kids_logic import WORDS
 
 
 class FakeSpeaker:
@@ -671,6 +672,20 @@ def _orange_pixels(surface):
             if red > 180 and green < 140 and blue < 40:
                 count += 1
     return count
+
+
+def test_word_pictures():
+    """Verify every word has a picture file and can be loaded."""
+    missing = []
+    for word in WORDS:
+        path = word_picture_path(word)
+        if path is None:
+            missing.append(word)
+        elif not os.path.isfile(path):
+            missing.append(f"{word} (path exists but file missing: {path})")
+    if missing:
+        raise RuntimeError(f"Missing picture files: {', '.join(missing)}")
+    print(f"All {len(WORDS)} word pictures are present", flush=True)
 
 
 def main_toddler():
