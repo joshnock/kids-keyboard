@@ -607,6 +607,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.speaker = Speaker(on_letters_ready=self._letters_ready)
         self.down_names = {}
         self.allow_close = False
+        self.is_window_active = False
         self.exit_timer = 0
         self.ring_timer = 0
         self._ring_started = 0
@@ -1210,6 +1211,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.advance_timer = 0
 
     def on_key_pressed(self, _controller, keyval, keycode, _state):
+        if not self.is_window_active:
+            return True
         if self.mode == "settings" and keyval == Gdk.KEY_Escape:
             self.show_home()
             return True
@@ -1258,6 +1261,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         return True
 
     def on_key_released(self, _controller, _keyval, keycode, _state):
+        if not self.is_window_active:
+            return True
         token = keycode or _keyval
         if self.hearing_word or token in self.ignored_down:
             self.ignored_down.discard(token)
@@ -1403,6 +1408,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         return False
 
     def _on_map(self, *_args):
+        self.is_window_active = False
         self.fullscreen()
         self._inhibit_shortcuts()
         self._inhibit_idle()
@@ -1415,8 +1421,11 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _on_active(self, window, _pspec):
         if window.is_active():
+            self.is_window_active = True
             self._inhibit_shortcuts()
+            self._drop_keys()
         else:
+            self.is_window_active = False
             self._drop_keys()
 
     def _inhibit_shortcuts(self):

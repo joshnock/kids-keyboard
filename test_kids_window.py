@@ -867,6 +867,106 @@ def main_toddler():
         raise SystemExit(1)
 
 
+def main_focus():
+    """Regression test: keys from other windows should not be processed."""
+    GLib.set_prgname("kids-typing-focus-test")
+    app = Gtk.Application(application_id="kids.typing.focus.test")
+    failed = {"v": None}
+
+    def activate(_app):
+        try:
+            win = KidsWindow(app)
+            win.speaker = FakeSpeaker()
+            win._letters_ready()
+            win.set_title("Kids Typing Focus Test")
+            
+            # Simulate keys being pressed while window is inactive
+            win.is_window_active = False
+            win.show_infant()
+            
+            # Try to press a key while inactive
+            press(win, Gdk.KEY_a, 38)
+            if win.speaker.said:
+                raise RuntimeError(f"Inactive window processed key: {win.speaker.said}")
+            if win.letter.get_text() != "":
+                raise RuntimeError(f"Inactive window showed letter: {win.letter.get_text()}")
+            
+            # Simulate window becoming active with keys already held
+            win.is_window_active = True
+            win._on_active(win, None)
+            
+            # The key should still be ignored because it was already down
+            if win.speaker.said:
+                raise RuntimeError(f"Window processed key held from before active: {win.speaker.said}")
+            
+            # Release the key that was held before activation
+            release(win, Gdk.KEY_a, 38)
+            
+            # Now press a new key while active - this should work
+            press(win, Gdk.KEY_b, 56)
+            if "B" not in win.speaker.said:
+                raise RuntimeError(f"Active window did not process new key: {win.speaker.said}")
+            if win.letter.get_text() != "B":
+                raise RuntimeError(f"Active window did not show B: {win.letter.get_text()}")
+            release(win, Gdk.KEY_b, 56)
+            
+            # Test toddler mode
+            win.show_toddler()
+            win.speaker.said.clear()
+            
+            # Simulate going inactive
+            win.is_window_active = False
+            
+            # Try to type while inactive
+            ch = win.lesson.word[0] if win.lesson else 'a'
+            press(win, letter_key(ch), 38)
+            if win.speaker.said:
+                raise RuntimeError(f"Inactive toddler processed key: {win.speaker.said}")
+            release(win, letter_key(ch), 38)
+            
+            # Become active again
+            win.is_window_active = True
+            win._on_active(win, None)
+            
+            # Type the correct letter
+            ch = win.lesson.word[0] if win.lesson else 'a'
+            press(win, letter_key(ch), 38)
+            if not win.speaker.said:
+                raise RuntimeError("Active toddler did not process key")
+            release(win, letter_key(ch), 38)
+            
+            # Test that the exit chord still works when active
+            win.speaker.said.clear()
+            press(win, Gdk.KEY_Shift_L, 50)
+            press(win, Gdk.KEY_Control_L, 37)
+            press(win, Gdk.KEY_Super_L, 133)
+            press(win, Gdk.KEY_space, 65)
+            press(win, Gdk.KEY_Return, 36)
+            
+            if not win.chord.armed:
+                raise RuntimeError("Exit chord did not arm while active")
+            
+            # Clean up
+            release(win, Gdk.KEY_Return, 36)
+            release(win, Gdk.KEY_space, 65)
+            release(win, Gdk.KEY_Super_L, 133)
+            release(win, Gdk.KEY_Control_L, 37)
+            release(win, Gdk.KEY_Shift_L, 50)
+            
+            failed["v"] = ""
+            print("FOCUS_OK", flush=True)
+        except Exception as exc:
+            failed["v"] = str(exc)
+            print(f"FOCUS_FAILED: {exc}", flush=True)
+            traceback.print_exc()
+        app.quit()
+    
+    app.connect("activate", activate)
+    app.run(["kids-typing-focus"])
+    if failed["v"] is None or failed["v"]:
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -876,5 +976,7 @@ if __name__ == "__main__":
         main_loading()
     elif "--toddler" in sys.argv:
         main_toddler()
+    elif "--focus" in sys.argv:
+        main_focus()
     else:
         main()
