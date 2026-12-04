@@ -607,6 +607,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.speaker = Speaker(on_letters_ready=self._letters_ready)
         self.down_names = {}
         self.allow_close = False
+        self.is_window_active = False
+        self.suppressed_keys = set()
         self.exit_timer = 0
         self.ring_timer = 0
         self._ring_started = 0
@@ -1210,10 +1212,17 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.advance_timer = 0
 
     def on_key_pressed(self, _controller, keyval, keycode, _state):
+        token = keycode or keyval
+        if not self.is_window_active:
+            # Track keys pressed while inactive so we can suppress their repeats
+            self.suppressed_keys.add(token)
+            return True
+        # Ignore keys that were pressed while inactive until they're released
+        if token in self.suppressed_keys:
+            return True
         if self.mode == "settings" and keyval == Gdk.KEY_Escape:
             self.show_home()
             return True
-        token = keycode or keyval
         if self.hearing_word or token in self.ignored_down:
             self.ignored_down.add(token)
             return True
@@ -1259,11 +1268,18 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def on_key_released(self, _controller, _keyval, keycode, _state):
         token = keycode or _keyval
+        # Always clear suppressed keys on release
+        self.suppressed_keys.discard(token)
+        # Clean up bookkeeping even when inactive to avoid stale state
         if self.hearing_word or token in self.ignored_down:
             self.ignored_down.discard(token)
             name = self.down_names.pop(token, None)
             if name == "space":
                 self._cancel_hint()
+            return True
+        if not self.is_window_active:
+            # Still need to remove from down_names to track state
+            self.down_names.pop(token, None)
             return True
         name = self.down_names.pop(token, None)
         if not name:
@@ -1381,6 +1397,7 @@ class KidsWindow(Gtk.ApplicationWindow):
     def _drop_keys(self):
         self._cancel_hint()
         self.down_names.clear()
+        # Keep suppressed_keys - they clear on release
         self.chord.reset()
         self._disarm_exit()
 
@@ -1403,6 +1420,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         return False
 
     def _on_map(self, *_args):
+        self.is_window_active = False
         self.fullscreen()
         self._inhibit_shortcuts()
         self._inhibit_idle()
@@ -1415,8 +1433,11 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _on_active(self, window, _pspec):
         if window.is_active():
+            self.is_window_active = True
             self._inhibit_shortcuts()
+            self._drop_keys()
         else:
+            self.is_window_active = False
             self._drop_keys()
 
     def _inhibit_shortcuts(self):
