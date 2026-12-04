@@ -344,7 +344,12 @@ def main_logic():
                 return True
             speaker.close()
             win = KidsWindow(app)
+            win.fullscreen = lambda: None
+            win._inhibit_shortcuts = lambda: None
+            win._inhibit_idle = lambda: None
+            win.is_window_active = True
             win.speaker = FakeSpeaker()
+            win.speaker.warm = lambda: None
             try:
                 win.show_toddler()
                 word = win.lesson.word
@@ -421,6 +426,11 @@ def main_settings():
         app.hold()
         try:
             win = KidsWindow(app)
+            win.fullscreen = lambda: None
+            win._inhibit_shortcuts = lambda: None
+            win._inhibit_idle = lambda: None
+            win.is_window_active = True
+            win.speaker.warm = lambda: None
             sequence = (
                 (Gdk.KEY_Shift_L, 50),
                 (Gdk.KEY_Control_L, 37),
@@ -492,6 +502,7 @@ def main_loading():
     def activate(_app):
         app.hold()
         win = KidsWindow(app)
+        win.is_window_active = True
         try:
             if win.mode != "loading" or win.stack.get_visible_child_name() != "loading":
                 raise RuntimeError(f"opened on {win.mode}")
@@ -683,7 +694,12 @@ def main_toddler():
     def activate(_app):
         app.hold()
         win = KidsWindow(app)
+        win.fullscreen = lambda: None
+        win._inhibit_shortcuts = lambda: None
+        win._inhibit_idle = lambda: None
+        win.is_window_active = True
         win.speaker = HoldSpeaker()
+        win.speaker.warm = lambda: None
         try:
             win.show_toddler()
             word = win.lesson.word
