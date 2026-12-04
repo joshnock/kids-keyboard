@@ -706,6 +706,7 @@ class DecodeTests(unittest.TestCase):
         self.assertGreater(len(pcm), 1000)
         self.assertEqual(len(pcm) % 2, 0)
 
+    @unittest.skipIf(os.environ.get("KIDS_CI") == "1", "espeak-ng not available in CI")
     def test_espeak_pcm_is_not_empty(self):
         pcm = espeak_pcm("A")
         self.assertGreater(len(pcm), 1000)
