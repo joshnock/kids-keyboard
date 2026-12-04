@@ -941,6 +941,8 @@ def main_focus():
             
             # Test toddler mode
             win.show_toddler()
+            # Finish the word announcement to unlock typing
+            win.speaker.finish()
             win.speaker.said.clear()
             
             # Simulate going inactive
