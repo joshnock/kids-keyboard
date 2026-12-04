@@ -34,11 +34,6 @@ jobs:
           ffmpeg \
           espeak-ng
     
-    - name: Install Python dependencies
-      run: |
-        python3 -m pip install --upgrade pip
-        python3 -m pip install PyGObject pycairo
-    
     - name: Run logic tests
       run: python3 test_kids_logic.py
     
