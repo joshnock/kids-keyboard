@@ -59,6 +59,7 @@ ADVANCE_MS = 1600
 HINT_MS = 1000
 HINT_WIDTH = 720
 HINT_HEIGHT = 248
+PICTURE_SIZE = 280
 # A MacBook-shaped keyboard. Each row is 15 key-units wide.
 # A one-character letter or digit is drawn. Every other key is only a shape.
 HINT_BOARD = (
@@ -375,6 +376,16 @@ def typed_char(keyval):
         return chr(keyval)
     if Gdk.KEY_KP_0 <= keyval <= Gdk.KEY_KP_9:
         return chr(Gdk.KEY_0 + (keyval - Gdk.KEY_KP_0))
+    return None
+
+
+def word_picture_path(word):
+    """Return the path to the picture for this word, or None if not found."""
+    if not word:
+        return None
+    path = os.path.join(APP_DIR, "assets", "words", f"{word}.png")
+    if os.path.isfile(path):
+        return path
     return None
 
 
@@ -867,6 +878,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         page = self._centered(18)
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
+        self.word_picture = Gtk.Image()
+        self.word_picture.set_pixel_size(PICTURE_SIZE)
+        self.word_picture.set_halign(Gtk.Align.CENTER)
+        self.word_picture.set_valign(Gtk.Align.CENTER)
+        self.word_picture.set_can_target(False)
+        self.word_picture.set_visible(False)
         self.letter_row = Gtk.Box(spacing=18)
         self.letter_row.set_halign(Gtk.Align.CENTER)
         self.letter_row.set_valign(Gtk.Align.CENTER)
@@ -875,6 +892,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.word_bar.set_visible(False)
         self.hint_key = HintKeyboard()
         page.append(self.prompt)
+        page.append(self.word_picture)
         page.append(self.letter_row)
         page.append(self.word_bar)
         page.append(self.hint_key)
@@ -1130,6 +1148,13 @@ class KidsWindow(Gtk.ApplicationWindow):
         while (child := self.letter_row.get_first_child()) is not None:
             self.letter_row.remove(child)
         word = self.lesson.word
+        picture_path = word_picture_path(word)
+        if picture_path:
+            self.word_picture.set_from_file(picture_path)
+            self.word_picture.set_visible(True)
+        else:
+            self.word_picture.clear()
+            self.word_picture.set_visible(False)
         for index, ch in enumerate(word):
             if self._word_loading:
                 state = "disabled"
