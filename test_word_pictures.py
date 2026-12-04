@@ -153,9 +153,9 @@ def test_picture_shown_for_word():
             if not win.word_picture.get_visible():
                 raise RuntimeError(f"Picture not visible for word {word}")
             
-            # The picture should be set
-            if win.word_picture.get_file() is None:
-                raise RuntimeError(f"Picture file not set for word {word}")
+            # The picture should be loaded
+            if win.word_picture.get_paintable() is None:
+                raise RuntimeError(f"Picture not loaded for word {word}")
             
             result["passed"] = True
             print(f"✓ Picture shown for word '{word}'", flush=True)

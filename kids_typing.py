@@ -878,8 +878,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         page = self._centered(18)
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
-        self.word_picture = Gtk.Image()
-        self.word_picture.set_pixel_size(PICTURE_SIZE)
+        self.word_picture = Gtk.Picture()
+        self.word_picture.set_content_width(PICTURE_SIZE)
+        self.word_picture.set_content_height(PICTURE_SIZE)
         self.word_picture.set_halign(Gtk.Align.CENTER)
         self.word_picture.set_valign(Gtk.Align.CENTER)
         self.word_picture.set_can_target(False)
@@ -1150,10 +1151,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         word = self.lesson.word
         picture_path = word_picture_path(word)
         if picture_path:
-            self.word_picture.set_from_file(picture_path)
+            self.word_picture.set_filename(picture_path)
             self.word_picture.set_visible(True)
         else:
-            self.word_picture.clear()
+            self.word_picture.set_paintable(None)
             self.word_picture.set_visible(False)
         for index, ch in enumerate(word):
             if self._word_loading:
