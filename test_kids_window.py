@@ -429,6 +429,7 @@ def main_settings():
             win.fullscreen = lambda: None
             win._inhibit_shortcuts = lambda: None
             win._inhibit_idle = lambda: None
+            win.is_active = lambda: True
             win.is_window_active = True
             win.speaker.warm = lambda: None
             sequence = (
@@ -697,6 +698,7 @@ def main_toddler():
         win.fullscreen = lambda: None
         win._inhibit_shortcuts = lambda: None
         win._inhibit_idle = lambda: None
+        win.is_active = lambda: True
         win.is_window_active = True
         win.speaker = HoldSpeaker()
         win.speaker.warm = lambda: None
@@ -896,6 +898,7 @@ def main_focus():
             win.fullscreen = lambda: None
             win._inhibit_shortcuts = lambda: None
             win._inhibit_idle = lambda: None
+            win.is_active = lambda: True
             win.speaker = FakeSpeaker()
             win.speaker.warm = lambda: None
             win._letters_ready()
@@ -919,6 +922,11 @@ def main_focus():
             # The key should still be ignored because it was already down
             if win.speaker.said:
                 raise RuntimeError(f"Window processed key held from before active: {win.speaker.said}")
+            
+            # Test that key repeats are also ignored (simulating auto-repeat)
+            press(win, Gdk.KEY_a, 38)
+            if win.speaker.said:
+                raise RuntimeError(f"Window processed repeat of held key: {win.speaker.said}")
             
             # Release the key that was held before activation
             release(win, Gdk.KEY_a, 38)
