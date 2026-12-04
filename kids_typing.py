@@ -1397,7 +1397,7 @@ class KidsWindow(Gtk.ApplicationWindow):
     def _drop_keys(self):
         self._cancel_hint()
         self.down_names.clear()
-        self.suppressed_keys.clear()
+        # Keep suppressed_keys - they clear on release
         self.chord.reset()
         self._disarm_exit()
 
