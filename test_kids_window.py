@@ -874,9 +874,14 @@ def main_focus():
     failed = {"v": None}
 
     def activate(_app):
+        app.hold()
         try:
             win = KidsWindow(app)
+            win.fullscreen = lambda: None
+            win._inhibit_shortcuts = lambda: None
+            win._inhibit_idle = lambda: None
             win.speaker = FakeSpeaker()
+            win.speaker.warm = lambda: None
             win._letters_ready()
             win.set_title("Kids Typing Focus Test")
             
