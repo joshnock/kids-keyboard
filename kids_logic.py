@@ -89,6 +89,47 @@ def letter_speech(ch):
     return ch
 
 
+def display_letters(word, difficulty, rng):
+    """Return display-cased letters for a word based on difficulty.
+    
+    - beginner: all uppercase
+    - medium: all lowercase
+    - advanced: random case per letter, but never all the same case for 2+ letter words
+    
+    Only re-cases letters, never changes them. The rng is a random.Random instance.
+    """
+    if not word:
+        return []
+    
+    if difficulty == "beginner":
+        return [ch.upper() if ch.isalpha() else ch for ch in word]
+    
+    if difficulty == "medium":
+        return [ch.lower() if ch.isalpha() else ch for ch in word]
+    
+    # Advanced: random case
+    result = []
+    for ch in word:
+        if ch.isalpha():
+            result.append(ch.upper() if rng.random() < 0.5 else ch.lower())
+        else:
+            result.append(ch)
+    
+    # For 2+ letter words, ensure not all same case
+    letters = [ch for ch in result if ch.isalpha()]
+    if len(letters) >= 2:
+        all_upper = all(ch.isupper() for ch in letters)
+        all_lower = all(ch.islower() for ch in letters)
+        if all_upper or all_lower:
+            # Flip one random letter
+            letter_indices = [i for i, ch in enumerate(result) if ch.isalpha()]
+            flip_index = rng.choice(letter_indices)
+            ch = result[flip_index]
+            result[flip_index] = ch.lower() if ch.isupper() else ch.upper()
+    
+    return result
+
+
 WORDS = (
     "cat",
     "dog",
