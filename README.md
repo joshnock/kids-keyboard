@@ -229,13 +229,38 @@ python3 test_kids_window.py --focus
 
 **CI:** GitHub Actions runs the safe test suite on every push and pull request. Tests stub the network; CI never calls the xAI API.
 
+## Profiles and Themes
+
+Each child can have their own profile with a preferred theme and practice stats. Profiles are stored locally in `$XDG_DATA_HOME/kids-typing/profiles.json`.
+
+### Theme Picker
+
+On first launch, or when a profile has no theme chosen, the app shows a theme picker with four styles:
+
+- **simple**: clean, friendly icons (the original style)
+- **80s**: retro neon aesthetic with outrun vibes
+- **90s**: bold, colorful 90s cartoon style
+- **pixel**: 8-bit pixel art
+
+The picker is toddler-safe: arrow keys or any letter moves the highlight, Space or Return picks, clicks work, and there is no way out to the desktop. Parents can change a profile's theme later in Settings.
+
+### Profile Management
+
+Behind the parent chord (Shift + Ctrl + Command + Space + Return), the Settings screen now has a **Profiles** section:
+
+- Switch between profiles
+- Create new profiles with custom names
+- Rename existing profiles
+- Delete profiles (the last profile cannot be deleted)
+- Change the active profile's theme
+
+### Gamification
+
+Toddler mode tracks each completed word and shows a small star count in the corner. Every 10 words, a brief celebration appears (🎉 Amazing! 🎉) with no negative feedback for mistakes or slow typing.
+
 ## Later
 
-None of this is in the app yet.
-
-**Profiles.** More than one child can have a profile, so practice can be remembered and turned into a small game. Choosing and managing profiles stays with the parent chord. A toddler should not have to operate an account screen.
-
-**A progress report, kept on this computer.** The app can record practice locally and show the parent what is sticking: letters, finished words, and time in each mode. That report does not need an account in the cloud.
+**A progress report, kept on this computer.** The app can expand stats into a parent-facing report showing which letters stick, word completion times, and practice history. That report does not need an account in the cloud.
 
 ## License
 
