@@ -220,9 +220,12 @@ python3 test_kids_voice.py
 python3 test_kids_ring.py
 python3 test_kids_window.py --toddler
 python3 test_kids_window.py --settings
+python3 test_kids_window.py --focus
 ```
 
-`python3 test_kids_window.py` with no flag presents the real window, exercises both modes, and closes itself. `--loading` checks the startup page. The snapshot it takes depends on the GTK renderer and can come back empty on this compositor, so it is a poor pass/fail gate.
+`python3 test_kids_window.py` with no flag presents the real window, exercises both modes, and closes itself. `--loading` checks the startup page. The snapshot it takes depends on the GTK renderer and can come back empty on this compositor, so it is a poor pass/fail gate. `--focus` is a regression test that verifies keys from unfocused windows are ignored.
+
+**CI:** GitHub Actions runs the safe test suite on every push and pull request. Tests stub the network; CI never calls the xAI API.
 
 ## Later
 

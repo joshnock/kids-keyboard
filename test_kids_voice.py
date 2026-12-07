@@ -64,10 +64,12 @@ class SettingsFormTests(unittest.TestCase):
                 handle.write('export XAI_API_KEY="second-key"\n')
             self.assertEqual(bashrc_api_key(path), "second-key")
 
+    @unittest.skipIf(os.environ.get("KIDS_CI") == "1", "user bashrc not available in CI")
     def test_user_bashrc_contains_a_key(self):
         key = bashrc_api_key()
         self.assertEqual(len(key), 84)
 
+    @unittest.skipIf(os.environ.get("KIDS_CI") == "1", "keyring not available in CI")
     def test_keyring_round_trip_uses_a_separate_schema(self):
         schema = "kids.typing.XaiApiKey.Test"
         write_stored_api_key("unit-test-not-a-real-key", schema)
