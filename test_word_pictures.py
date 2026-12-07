@@ -148,7 +148,8 @@ def test_picture_shown_for_word():
             win.show_toddler()
             
             word = win.lesson.word
-            picture_path = word_picture_path(word)
+            theme = win.active_profile.theme or "simple"
+            picture_path = word_picture_path(word, theme)
             
             if not picture_path:
                 raise RuntimeError(f"Test word {word} has no picture")
@@ -191,7 +192,8 @@ def test_picture_changes_on_advance():
             win.show_toddler()
             
             first_word = win.lesson.word
-            first_picture = word_picture_path(first_word)
+            theme = win.active_profile.theme or "simple"
+            first_picture = word_picture_path(first_word, theme)
             
             if not win.word_picture.get_visible():
                 raise RuntimeError(f"Picture not visible for first word {first_word}")
@@ -208,7 +210,7 @@ def test_picture_changes_on_advance():
             win._announce_word()
             
             second_word = win.lesson.word
-            second_picture = word_picture_path(second_word)
+            second_picture = word_picture_path(second_word, theme)
             
             if first_word == second_word:
                 raise RuntimeError("Word did not advance")
