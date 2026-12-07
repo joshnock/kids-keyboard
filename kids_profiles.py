@@ -109,6 +109,8 @@ def save_profiles(profiles, active_index):
         active_index = 0
     
     path = profiles_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    
     data = {
         "profiles": [p.to_dict() for p in profiles],
         "active_index": active_index,
