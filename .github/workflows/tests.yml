@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     
     env:
       KIDS_CI: "1"
@@ -46,10 +47,13 @@ jobs:
       run: python3 test_kids_ring.py
     
     - name: Run window tests - toddler
+      timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --toddler
     
     - name: Run window tests - settings
+      timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --settings
     
     - name: Run window tests - focus (regression test)
+      timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --focus
