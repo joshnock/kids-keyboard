@@ -103,6 +103,43 @@ class ProfileTests(unittest.TestCase):
         loaded, idx = kids_profiles.load_profiles()
         self.assertEqual(idx, 0)  # Clamped to 0
     
+    def test_invalid_document_structure_returns_default(self):
+        """Invalid JSON structure returns default profile."""
+        path = kids_profiles.profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # Test array instead of object
+        with open(path, "w") as f:
+            json.dump([], f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+        
+        # Test string active_index
+        with open(path, "w") as f:
+            json.dump({"profiles": [{"name": "Test"}], "active_index": "0"}, f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+        
+        # Test missing profiles key
+        with open(path, "w") as f:
+            json.dump({"active_index": 0}, f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
+    def test_unwritable_directory_returns_default(self):
+        """If data directory cannot be created, returns default profile."""
+        # Point to a path that cannot be created (file in the way)
+        blocker = Path(self.temp_dir) / "kids-typing"
+        blocker.write_text("blocking file")
+        
+        profiles, idx = kids_profiles.load_profiles()
+        # Should return default instead of crashing
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
     def test_needs_theme_picker(self):
         """Profile with theme=None needs theme picker."""
         p1 = kids_profiles.Profile("Test", theme=None)

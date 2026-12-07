@@ -49,24 +49,28 @@ class Profile:
 
 
 def profiles_path():
-    """Return the path to profiles.json, creating parent directory if needed."""
+    """Return the path to profiles.json."""
     xdg_data = os.environ.get("XDG_DATA_HOME")
     if xdg_data:
         base = Path(xdg_data)
     else:
         base = Path.home() / ".local" / "share"
-    path = base / "kids-typing" / "profiles.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
+    return base / "kids-typing" / "profiles.json"
+
+
+def _default_profiles():
+    """Return default profiles list and active index."""
+    return [Profile("My Profile", theme=None)], 0
 
 
 def load_profiles():
-    """Load profiles from disk. Returns (profiles list, active_index).
+    """Load profiles from disk. Returns (profiles, active_index).
     
-    Tolerates missing or corrupt file. If no profiles exist, returns a
-    single default profile with no theme chosen yet (theme=None).
+    If the file is missing, corrupt, or has invalid structure, returns a default profile.
     """
-    path = profiles_path()
+    try:
+        path = profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         # First launch: create default profile with no theme
         default = Profile("My Profile", theme=None)

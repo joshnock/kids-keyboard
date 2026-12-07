@@ -20,13 +20,13 @@ import kids_profiles
 def test_all_words_have_pictures():
     """Verify every word in WORDS has a picture file in all themes."""
     missing = []
+    script_dir = os.path.dirname(os.path.abspath(__file__))
     for theme in kids_profiles.THEMES:
         for word in WORDS:
-            path = word_picture_path(word, theme)
-            if path is None:
+            # Check exact themed path without fallback
+            themed_path = os.path.join(script_dir, "assets", "words", theme, f"{word}.png")
+            if not os.path.isfile(themed_path):
                 missing.append(f"{theme}/{word}")
-            elif not os.path.isfile(path):
-                missing.append(f"{theme}/{word} (path={path} but file missing)")
     if missing:
         raise RuntimeError(f"Missing picture files: {', '.join(missing[:20])}...")
     total = len(WORDS) * len(kids_profiles.THEMES)
