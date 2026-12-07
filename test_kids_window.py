@@ -1227,6 +1227,11 @@ def main_difficulty():
                 if win.selected_difficulty != 0:
                     raise RuntimeError(f"Should start with beginner (0), got {win.selected_difficulty}")
                 
+                # Check that beginner tile has selected CSS class at startup
+                beginner_tile = win.difficulty_tiles[0]
+                if not beginner_tile.has_css_class("selected"):
+                    raise RuntimeError("Beginner tile should have 'selected' class at startup")
+                
                 # Navigate to toddler mode and difficulty strip
                 press(win, Gdk.KEY_Down, 116)
                 release(win, Gdk.KEY_Down, 116)
@@ -1239,10 +1244,22 @@ def main_difficulty():
                 if win.selected_difficulty != 1:
                     raise RuntimeError(f"Right should move to medium (1), got {win.selected_difficulty}")
                 
+                # Check that medium tile has selected class after navigation
+                medium_tile = win.difficulty_tiles[1]
+                if not medium_tile.has_css_class("selected"):
+                    raise RuntimeError("Medium tile should have 'selected' class after navigation")
+                if beginner_tile.has_css_class("selected"):
+                    raise RuntimeError("Beginner tile should not have 'selected' class after navigating away")
+                
                 press(win, Gdk.KEY_Right, 114)
                 release(win, Gdk.KEY_Right, 114)
                 if win.selected_difficulty != 2:
                     raise RuntimeError(f"Right should move to advanced (2), got {win.selected_difficulty}")
+                
+                # Check that advanced tile has selected class
+                advanced_tile = win.difficulty_tiles[2]
+                if not advanced_tile.has_css_class("selected"):
+                    raise RuntimeError("Advanced tile should have 'selected' class after navigation")
                 
                 # Test each difficulty level produces correct casing
                 for difficulty_idx, (expected_case, description) in enumerate([

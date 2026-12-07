@@ -183,32 +183,37 @@ window.kids {
 .difficulty-tile {
   background-color: #ffffff;
   border-radius: 16px;
-  min-width: 100px;
-  padding: 12px 16px;
+  min-width: 110px;
+  min-height: 160px;
+  padding: 14px 18px;
   margin: 0 6px;
-  border: 3px solid transparent;
+  border: 4px solid transparent;
 }
 .difficulty-tile.selected {
   border-color: #c2410c;
   background-color: #fff4e6;
 }
+.difficulty-tile.focused {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.3);
+}
 .difficulty-label {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 800;
   color: #2c2416;
 }
 .difficulty-caption {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   color: #8a7260;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 .difficulty-note {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #a08878;
-  margin-top: 6px;
-  max-width: 140px;
+  margin-top: 8px;
+  max-width: 150px;
 }
 
 button.mode,
@@ -1126,12 +1131,19 @@ class KidsWindow(Gtk.ApplicationWindow):
     
     def _update_home_selection(self):
         """Update visual selection on home screen."""
-        # Update difficulty tiles
+        # Update difficulty tiles - selected always shows, focused adds emphasis
         for i, tile in enumerate(self.difficulty_tiles):
-            if i == self.selected_difficulty and self.home_focus == "difficulty":
+            # Selected state (always visible for current difficulty)
+            if i == self.selected_difficulty:
                 tile.add_css_class("selected")
             else:
                 tile.remove_css_class("selected")
+            
+            # Focus state (additional highlight when navigating in strip)
+            if i == self.selected_difficulty and self.home_focus == "difficulty":
+                tile.add_css_class("focused")
+            else:
+                tile.remove_css_class("focused")
         
         # Store selected difficulty in profile when changed
         if hasattr(self, 'active_profile'):
