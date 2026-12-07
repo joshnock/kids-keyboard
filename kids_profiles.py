@@ -71,32 +71,31 @@ def load_profiles():
     try:
         path = profiles_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        # First launch: create default profile with no theme
-        default = Profile("My Profile", theme=None)
-        return [default], 0
+        
+        if not path.exists():
+            return _default_profiles()
     
-    try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r") as f:
             data = json.load(f)
-        profiles = [Profile.from_dict(p) for p in data.get("profiles", [])]
-        active_index = data.get("active_index", 0)
         
+        # Validate document structure
+        if not isinstance(data, dict):
+            return _default_profiles()
+        if "profiles" not in data or not isinstance(data["profiles"], list):
+            return _default_profiles()
+        if "active_index" not in data or not isinstance(data["active_index"], int):
+            return _default_profiles()
+        
+        profiles = [Profile.from_dict(p) for p in data["profiles"]]
         if not profiles:
-            # Empty profiles list: create default
-            default = Profile("My Profile", theme=None)
-            return [default], 0
+            return _default_profiles()
         
-        # Clamp active_index
-        if active_index < 0 or active_index >= len(profiles):
-            active_index = 0
-        
+        active_index = data["active_index"]
+        # Clamp active_index to valid range
+        active_index = max(0, min(active_index, len(profiles) - 1))
         return profiles, active_index
-    
-    except (json.JSONDecodeError, OSError, KeyError, ValueError):
-        # Corrupt file: return default
-        default = Profile("My Profile", theme=None)
-        return [default], 0
+    except (OSError, json.JSONDecodeError, KeyError, ValueError, TypeError):
+        return _default_profiles()
 
 
 def save_profiles(profiles, active_index):

@@ -70,10 +70,10 @@ def test_missing_picture_handled():
             # Stub the word_picture_path to return None for the first word
             original_func = sys.modules["kids_typing"].word_picture_path
             
-            def fake_path(word):
+            def fake_path(word, theme="simple"):
                 if word == win.lesson.word:
                     return None
-                return original_func(word)
+                return original_func(word, theme)
             
             sys.modules["kids_typing"].word_picture_path = fake_path
             
