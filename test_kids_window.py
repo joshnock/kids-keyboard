@@ -1179,6 +1179,140 @@ def main_profiles():
             pass
 
 
+def main_difficulty():
+    """Test difficulty selection and letter casing."""
+    import tempfile
+    import shutil
+    
+    # Use temporary XDG_DATA_HOME
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-difficulty-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-difficulty-test")
+        app = Gtk.Application(application_id="kids.typing.difficulty.test")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                
+                # Pick a theme first
+                tap(win, Gdk.KEY_space, 65)
+                if win.mode != "home":
+                    raise RuntimeError(f"Should be on home after theme picker, got {win.mode}")
+                
+                # Check difficulty tiles are present
+                if len(win.difficulty_tiles) != 3:
+                    raise RuntimeError(f"Should have 3 difficulty tiles, got {len(win.difficulty_tiles)}")
+                
+                # Check that notes are present
+                for i, tile in enumerate(win.difficulty_tiles):
+                    # Count labels in the tile (example, caption, note)
+                    children_count = 0
+                    child = tile.get_first_child()
+                    while child:
+                        if isinstance(child, Gtk.Label):
+                            children_count += 1
+                        child = child.get_next_sibling()
+                    
+                    if children_count != 3:
+                        raise RuntimeError(f"Tile {i} should have 3 labels (example, caption, note), got {children_count}")
+                
+                # Test keyboard navigation - should start with beginner selected
+                if win.selected_difficulty != 0:
+                    raise RuntimeError(f"Should start with beginner (0), got {win.selected_difficulty}")
+                
+                # Navigate to toddler mode and difficulty strip
+                press(win, Gdk.KEY_Down, 116)
+                release(win, Gdk.KEY_Down, 116)
+                if win.home_focus != "difficulty":
+                    raise RuntimeError(f"Down should move to difficulty, got {win.home_focus}")
+                
+                # Navigate difficulty tiles
+                press(win, Gdk.KEY_Right, 114)
+                release(win, Gdk.KEY_Right, 114)
+                if win.selected_difficulty != 1:
+                    raise RuntimeError(f"Right should move to medium (1), got {win.selected_difficulty}")
+                
+                press(win, Gdk.KEY_Right, 114)
+                release(win, Gdk.KEY_Right, 114)
+                if win.selected_difficulty != 2:
+                    raise RuntimeError(f"Right should move to advanced (2), got {win.selected_difficulty}")
+                
+                # Test each difficulty level produces correct casing
+                for difficulty_idx, (expected_case, description) in enumerate([
+                    ("upper", "beginner"),
+                    ("lower", "medium"),
+                    ("mixed", "advanced")
+                ]):
+                    # Select difficulty
+                    win.selected_difficulty = difficulty_idx
+                    win._update_home_selection()
+                    
+                    # Start toddler mode
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    
+                    if win.mode != "toddler":
+                        raise RuntimeError(f"Should be in toddler mode for {description}")
+                    
+                    win.speaker.finish()  # Finish word announcement
+                    
+                    # Check letter casing
+                    word = win.lesson.word
+                    display_letters = win.display_letters
+                    
+                    if len(display_letters) != len(word):
+                        raise RuntimeError(f"{description}: display_letters length mismatch")
+                    
+                    # Check casing based on difficulty
+                    if expected_case == "upper":
+                        for i, ch in enumerate(display_letters):
+                            if ch.isalpha() and not ch.isupper():
+                                raise RuntimeError(f"{description}: expected uppercase, got {display_letters}")
+                    elif expected_case == "lower":
+                        for i, ch in enumerate(display_letters):
+                            if ch.isalpha() and not ch.islower():
+                                raise RuntimeError(f"{description}: expected lowercase, got {display_letters}")
+                    elif expected_case == "mixed":
+                        # Should have at least one upper and one lower for multi-letter words
+                        letters = [ch for ch in display_letters if ch.isalpha()]
+                        if len(letters) >= 2:
+                            has_upper = any(ch.isupper() for ch in letters)
+                            has_lower = any(ch.islower() for ch in letters)
+                            if not (has_upper and has_lower):
+                                raise RuntimeError(f"{description}: expected mixed case, got {display_letters}")
+                    
+                    # Return to home
+                    win.show_home()
+                
+                failed["v"] = ""
+                print("DIFFICULTY_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"DIFFICULTY_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+        
+        app.connect("activate", activate)
+        app.run(["kids-typing-difficulty"])
+        
+        if failed["v"] is None or failed["v"]:
+            raise SystemExit(1)
+    
+    finally:
+        # Clean up temp directory
+        try:
+            shutil.rmtree(temp_dir)
+        except:
+            pass
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1192,5 +1326,7 @@ if __name__ == "__main__":
         main_focus()
     elif "--profiles" in sys.argv:
         main_profiles()
+    elif "--difficulty" in sys.argv:
+        main_difficulty()
     else:
         main()
