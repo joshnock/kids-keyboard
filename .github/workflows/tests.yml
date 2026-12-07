@@ -46,6 +46,9 @@ jobs:
     - name: Run ring tests
       run: python3 test_kids_ring.py
     
+    - name: Run profile tests
+      run: python3 test_kids_profiles.py
+    
     - name: Run window tests - toddler
       timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --toddler

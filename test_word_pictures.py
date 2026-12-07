@@ -14,20 +14,23 @@ from gi.repository import GLib, Gtk
 
 from kids_logic import WORDS
 from kids_typing import KidsWindow, word_picture_path
+import kids_profiles
 
 
 def test_all_words_have_pictures():
-    """Verify every word in WORDS has a picture file."""
+    """Verify every word in WORDS has a picture file in all themes."""
     missing = []
-    for word in WORDS:
-        path = word_picture_path(word)
-        if path is None:
-            missing.append(word)
-        elif not os.path.isfile(path):
-            missing.append(f"{word} (path={path} but file missing)")
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    for theme in kids_profiles.THEMES:
+        for word in WORDS:
+            # Check exact themed path without fallback
+            themed_path = os.path.join(script_dir, "assets", "words", theme, f"{word}.png")
+            if not os.path.isfile(themed_path):
+                missing.append(f"{theme}/{word}")
     if missing:
-        raise RuntimeError(f"Missing picture files: {', '.join(missing)}")
-    print(f"✓ All {len(WORDS)} words have picture files", flush=True)
+        raise RuntimeError(f"Missing picture files: {', '.join(missing[:20])}...")
+    total = len(WORDS) * len(kids_profiles.THEMES)
+    print(f"✓ All {total} word pictures present ({len(WORDS)} words × {len(kids_profiles.THEMES)} themes)", flush=True)
 
 
 def test_missing_picture_handled():
@@ -67,10 +70,10 @@ def test_missing_picture_handled():
             # Stub the word_picture_path to return None for the first word
             original_func = sys.modules["kids_typing"].word_picture_path
             
-            def fake_path(word):
+            def fake_path(word, theme="simple"):
                 if word == win.lesson.word:
                     return None
-                return original_func(word)
+                return original_func(word, theme)
             
             sys.modules["kids_typing"].word_picture_path = fake_path
             

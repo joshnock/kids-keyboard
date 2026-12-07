@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Tests for profile persistence and operations."""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+import kids_profiles
+
+
+class ProfileTests(unittest.TestCase):
+    
+    def setUp(self):
+        """Set up a temporary XDG_DATA_HOME for each test."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.old_xdg = os.environ.get("XDG_DATA_HOME")
+        os.environ["XDG_DATA_HOME"] = self.temp_dir
+    
+    def tearDown(self):
+        """Restore XDG_DATA_HOME and clean up temp dir."""
+        if self.old_xdg:
+            os.environ["XDG_DATA_HOME"] = self.old_xdg
+        else:
+            os.environ.pop("XDG_DATA_HOME", None)
+        import shutil
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+    
+    def test_default_profile_on_first_load(self):
+        """First load creates a default profile with theme None."""
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(idx, 0)
+        self.assertEqual(profiles[0].name, "My Profile")
+        self.assertIsNone(profiles[0].theme)
+        self.assertEqual(profiles[0].completed_words, 0)
+    
+    def test_save_and_load_profiles(self):
+        """Save profiles to disk and load them back."""
+        profiles = [
+            kids_profiles.Profile("Alice", theme="simple", completed_words=5),
+            kids_profiles.Profile("Bob", theme="80s", completed_words=10),
+        ]
+        kids_profiles.save_profiles(profiles, 1)
+        
+        loaded, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(loaded), 2)
+        self.assertEqual(idx, 1)
+        self.assertEqual(loaded[0].name, "Alice")
+        self.assertEqual(loaded[0].theme, "simple")
+        self.assertEqual(loaded[0].completed_words, 5)
+        self.assertEqual(loaded[1].name, "Bob")
+        self.assertEqual(loaded[1].theme, "80s")
+        self.assertEqual(loaded[1].completed_words, 10)
+    
+    def test_atomic_write(self):
+        """Atomic write creates file without leaving temp files."""
+        profiles = [kids_profiles.Profile("Test", theme="pixel")]
+        kids_profiles.save_profiles(profiles, 0)
+        
+        path = kids_profiles.profiles_path()
+        self.assertTrue(path.exists())
+        
+        # No temp files left
+        temp_files = list(path.parent.glob(".profiles-*.tmp"))
+        self.assertEqual(len(temp_files), 0)
+    
+    def test_corrupt_file_returns_default(self):
+        """Corrupt JSON returns default profile instead of crashing."""
+        path = kids_profiles.profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as f:
+            f.write("{invalid json")
+        
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
+    def test_empty_profiles_list_returns_default(self):
+        """Empty profiles list in JSON returns default profile."""
+        path = kids_profiles.profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"profiles": [], "active_index": 0}, f)
+        
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
+    def test_invalid_active_index_clamped(self):
+        """Invalid active_index is clamped to valid range."""
+        profiles = [
+            kids_profiles.Profile("A", theme="simple"),
+            kids_profiles.Profile("B", theme="80s"),
+        ]
+        kids_profiles.save_profiles(profiles, 99)
+        
+        loaded, idx = kids_profiles.load_profiles()
+        self.assertEqual(idx, 0)  # Clamped to 0
+        
+        kids_profiles.save_profiles(profiles, -1)
+        loaded, idx = kids_profiles.load_profiles()
+        self.assertEqual(idx, 0)  # Clamped to 0
+    
+    def test_invalid_document_structure_returns_default(self):
+        """Invalid JSON structure returns default profile."""
+        path = kids_profiles.profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # Test array instead of object
+        with open(path, "w") as f:
+            json.dump([], f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+        
+        # Test string active_index
+        with open(path, "w") as f:
+            json.dump({"profiles": [{"name": "Test"}], "active_index": "0"}, f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+        
+        # Test missing profiles key
+        with open(path, "w") as f:
+            json.dump({"active_index": 0}, f)
+        profiles, idx = kids_profiles.load_profiles()
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
+    def test_unwritable_directory_returns_default(self):
+        """If data directory cannot be created, returns default profile."""
+        # Point to a path that cannot be created (file in the way)
+        blocker = Path(self.temp_dir) / "kids-typing"
+        blocker.write_text("blocking file")
+        
+        profiles, idx = kids_profiles.load_profiles()
+        # Should return default instead of crashing
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0].name, "My Profile")
+    
+    def test_needs_theme_picker(self):
+        """Profile with theme=None needs theme picker."""
+        p1 = kids_profiles.Profile("Test", theme=None)
+        p2 = kids_profiles.Profile("Test", theme="simple")
+        
+        self.assertTrue(kids_profiles.needs_theme_picker(p1))
+        self.assertFalse(kids_profiles.needs_theme_picker(p2))
+    
+    def test_create_profile(self):
+        """Create profile adds new profile with unique name."""
+        profiles = [kids_profiles.Profile("Alice", theme="simple")]
+        
+        idx = kids_profiles.create_profile(profiles, "Bob")
+        self.assertEqual(len(profiles), 2)
+        self.assertEqual(idx, 1)
+        self.assertEqual(profiles[1].name, "Bob")
+        self.assertIsNone(profiles[1].theme)
+        
+        # Duplicate name gets number appended
+        idx2 = kids_profiles.create_profile(profiles, "Bob")
+        self.assertEqual(len(profiles), 3)
+        self.assertEqual(profiles[2].name, "Bob 2")
+    
+    def test_delete_profile(self):
+        """Delete profile removes it and adjusts active index."""
+        profiles = [
+            kids_profiles.Profile("A", theme="simple"),
+            kids_profiles.Profile("B", theme="80s"),
+            kids_profiles.Profile("C", theme="90s"),
+        ]
+        
+        # Delete middle profile
+        new_idx = kids_profiles.delete_profile(profiles, 1, 1)
+        self.assertEqual(len(profiles), 2)
+        self.assertEqual(profiles[0].name, "A")
+        self.assertEqual(profiles[1].name, "C")
+        self.assertEqual(new_idx, 0)  # Active moved back
+        
+        # Cannot delete last profile
+        profiles2 = [kids_profiles.Profile("Only", theme="simple")]
+        new_idx2 = kids_profiles.delete_profile(profiles2, 0, 0)
+        self.assertEqual(len(profiles2), 1)
+        self.assertEqual(new_idx2, 0)
+    
+    def test_rename_profile(self):
+        """Rename profile ensures unique name."""
+        profiles = [
+            kids_profiles.Profile("Alice", theme="simple"),
+            kids_profiles.Profile("Bob", theme="80s"),
+        ]
+        
+        kids_profiles.rename_profile(profiles, 0, "Charlie")
+        self.assertEqual(profiles[0].name, "Charlie")
+        
+        # Duplicate name gets number
+        kids_profiles.rename_profile(profiles, 0, "Bob")
+        self.assertEqual(profiles[0].name, "Bob 2")
+    
+    def test_word_stats_slot_persists(self):
+        """word_stats dictionary is saved and loaded."""
+        profiles = [
+            kids_profiles.Profile(
+                "Test",
+                theme="simple",
+                word_stats={"cat": {"attempts": 3, "avg_ms": 250.5}}
+            )
+        ]
+        kids_profiles.save_profiles(profiles, 0)
+        
+        loaded, _ = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].word_stats["cat"]["attempts"], 3)
+        self.assertAlmostEqual(loaded[0].word_stats["cat"]["avg_ms"], 250.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
