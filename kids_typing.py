@@ -116,6 +116,65 @@ window.kids {
   color: #8a7260;
 }
 
+.theme-picker-title {
+  font-size: 56px;
+  font-weight: 800;
+  color: #2c2416;
+}
+.theme-card {
+  border-radius: 32px;
+  min-width: 320px;
+  min-height: 400px;
+  padding: 24px;
+  background-color: #ffffff;
+  border: 6px solid transparent;
+}
+.theme-card.selected {
+  border-color: #c2410c;
+  background-color: #fff4e6;
+}
+.theme-card-label {
+  font-size: 36px;
+  font-weight: 800;
+  color: #2c2416;
+  margin-top: 16px;
+}
+
+.profile-list {
+  background-color: #ffffff;
+  border-radius: 16px;
+  padding: 16px;
+  min-width: 600px;
+}
+.profile-item {
+  font-size: 24px;
+  font-weight: 700;
+  color: #2c2416;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.profile-item.active {
+  background-color: #e5926a;
+  color: #ffffff;
+}
+.profile-button {
+  font-size: 20px;
+  font-weight: 700;
+  padding: 8px 16px;
+  border-radius: 8px;
+  margin: 4px;
+}
+
+.star-count {
+  font-size: 28px;
+  font-weight: 800;
+  color: #d97706;
+  padding: 8px 16px;
+  background-color: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+}
+
 button.mode,
 button.mode:hover,
 button.mode:active,
@@ -669,11 +728,17 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._inhibit_checked = False
         self.idle_cookie = 0
 
+        self.selected_theme_index = 0
+        self.theme_cards = []
+        self.profile_rows = []
+        self.celebration_timer = 0
+
         self.stack = Gtk.Stack()
         self.stack.set_hexpand(True)
         self.stack.set_vexpand(True)
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.stack.add_named(self._loading_page(), "loading")
+        self.stack.add_named(self._theme_picker_page(), "theme_picker")
         self.stack.add_named(self._home_page(), "home")
         self.stack.add_named(self._infant_page(), "infant")
         self.stack.add_named(self._toddler_page(), "toddler")
@@ -804,7 +869,73 @@ class KidsWindow(Gtk.ApplicationWindow):
         """Leave the loading page once the letter and number clips are in memory."""
         self._stop_loading_pulse()
         if self.mode == "loading":
-            self.show_home()
+            # Check if theme picker is needed
+            if kids_profiles.needs_theme_picker(self.active_profile):
+                self.show_theme_picker()
+            else:
+                self.show_home()
+
+    def _theme_picker_page(self):
+        """Theme picker with 4 big cards showing sample.png for each theme."""
+        page = self._centered(32)
+        title = Gtk.Label(label="Pick your theme!")
+        title.add_css_class("theme-picker-title")
+        
+        cards_box = Gtk.Box(spacing=24)
+        cards_box.set_halign(Gtk.Align.CENTER)
+        
+        self.theme_cards = []
+        for theme in kids_profiles.THEMES:
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            card.add_css_class("theme-card")
+            
+            # Picture
+            picture = Gtk.Picture()
+            sample_path = theme_sample_path(theme)
+            if sample_path:
+                picture.set_filename(sample_path)
+                picture.set_size_request(280, 280)
+                picture.set_can_shrink(False)
+            
+            # Label
+            label = Gtk.Label(label=theme)
+            label.add_css_class("theme-card-label")
+            
+            card.append(picture)
+            card.append(label)
+            cards_box.append(card)
+            self.theme_cards.append(card)
+        
+        page.append(title)
+        page.append(cards_box)
+        self._update_theme_selection()
+        return page
+
+    def _update_theme_selection(self):
+        """Update visual selection of theme cards."""
+        for index, card in enumerate(self.theme_cards):
+            if index == self.selected_theme_index:
+                card.add_css_class("selected")
+            else:
+                card.remove_css_class("selected")
+
+    def show_theme_picker(self):
+        """Show theme picker screen."""
+        self._cancel_advance()
+        self._stop_listening()
+        self._clear_loading_chrome()
+        self.mode = "theme_picker"
+        self.selected_theme_index = 0
+        self._update_theme_selection()
+        self.back.set_visible(False)
+        self.stack.set_visible_child_name("theme_picker")
+
+    def _pick_theme(self):
+        """Save selected theme and continue."""
+        theme = kids_profiles.THEMES[self.selected_theme_index]
+        self.active_profile.theme = theme
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self.show_home()
 
     def _show_word_loading(self, serial):
         """Dim the word and show its bar while missing clips are fetched."""
@@ -906,6 +1037,14 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _toddler_page(self):
         page = self._centered(18)
+        
+        # Star count at top
+        self.star_count = Gtk.Label(label="⭐ 0")
+        self.star_count.add_css_class("star-count")
+        self.star_count.set_halign(Gtk.Align.END)
+        self.star_count.set_margin_end(16)
+        self.star_count.set_margin_top(16)
+        
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
         self.word_picture = Gtk.Picture()
@@ -922,19 +1061,51 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.word_bar.set_size_request(280, 10)
         self.word_bar.set_visible(False)
         self.hint_key = HintKeyboard()
+        
+        # Celebration overlay
+        self.celebration = Gtk.Label(label="")
+        self.celebration.add_css_class("praise")
+        self.celebration.set_visible(False)
+        
+        page.append(self.star_count)
         page.append(self.prompt)
         page.append(self.word_picture)
         page.append(self.letter_row)
         page.append(self.word_bar)
         page.append(self.hint_key)
+        page.append(self.celebration)
         return page
 
     def _settings_page(self):
         page = self._centered(18)
         title = Gtk.Label(label="Settings")
         title.add_css_class("settings-title")
+        
+        # Profiles section
+        profiles_label = Gtk.Label(label="Profiles")
+        profiles_label.add_css_class("settings-label")
+        
+        self.profiles_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.profiles_list.add_css_class("profile-list")
+        
+        profiles_buttons = Gtk.Box(spacing=8)
+        profiles_buttons.set_halign(Gtk.Align.CENTER)
+        
+        create_btn = Gtk.Button(label="Create Profile")
+        create_btn.add_css_class("profile-button")
+        create_btn.connect("clicked", self._create_profile_dialog)
+        
+        theme_btn = Gtk.Button(label="Change Theme")
+        theme_btn.add_css_class("profile-button")
+        theme_btn.connect("clicked", lambda *_: self.show_theme_picker())
+        
+        profiles_buttons.append(create_btn)
+        profiles_buttons.append(theme_btn)
+        
+        # API key section
         label = Gtk.Label(label="xAI API key")
         label.add_css_class("settings-label")
+        label.set_margin_top(24)
         self.key_entry = Gtk.PasswordEntry()
         self.key_entry.set_show_peek_icon(True)
         self.key_entry.set_size_request(640, -1)
@@ -948,7 +1119,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         save.add_css_class("settings-save")
         save.set_halign(Gtk.Align.CENTER)
         save.connect("clicked", self._save_key)
+        
         page.append(title)
+        page.append(profiles_label)
+        page.append(self.profiles_list)
+        page.append(profiles_buttons)
         page.append(label)
         page.append(self.key_entry)
         page.append(self.key_note)
@@ -985,8 +1160,15 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.lesson = ToddlerLesson(WORDS, random.shuffle)
         self.back.set_label("Modes")
         self.back.set_visible(True)
+        self._update_star_count()
         self.stack.set_visible_child_name("toddler")
         self._announce_word()
+
+    def _update_star_count(self):
+        """Update the star count display."""
+        if hasattr(self, "star_count"):
+            count = self.active_profile.completed_words
+            self.star_count.set_text(f"⭐ {count}")
 
     def show_settings(self):
         self._cancel_advance()
@@ -996,8 +1178,160 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_label("Home")
         self.back.set_visible(True)
         self._load_settings_form()
+        self._populate_profiles_list()
         self.stack.set_visible_child_name("settings")
         self.key_entry.grab_focus()
+
+    def _populate_profiles_list(self):
+        """Populate the profiles list in settings."""
+        # Clear existing
+        while (child := self.profiles_list.get_first_child()) is not None:
+            self.profiles_list.remove(child)
+        
+        for index, profile in enumerate(self.profiles):
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("profile-item")
+            if index == self.active_profile_index:
+                row.add_css_class("active")
+            
+            # Profile name label
+            name_label = Gtk.Label(label=profile.name)
+            name_label.set_hexpand(True)
+            name_label.set_xalign(0)
+            
+            # Buttons box
+            buttons = Gtk.Box(spacing=4)
+            
+            # Switch button
+            if index != self.active_profile_index:
+                switch_btn = Gtk.Button(label="Switch")
+                switch_btn.connect("clicked", lambda *_, i=index: self._switch_profile(i))
+                buttons.append(switch_btn)
+            
+            # Rename button
+            rename_btn = Gtk.Button(label="Rename")
+            rename_btn.connect("clicked", lambda *_, i=index: self._rename_profile_dialog(i))
+            buttons.append(rename_btn)
+            
+            # Delete button (not for last profile)
+            if len(self.profiles) > 1:
+                delete_btn = Gtk.Button(label="Delete")
+                delete_btn.connect("clicked", lambda *_, i=index: self._delete_profile(i))
+                buttons.append(delete_btn)
+            
+            row.append(name_label)
+            row.append(buttons)
+            self.profiles_list.append(row)
+
+    def _switch_profile(self, index):
+        """Switch to a different profile."""
+        self.active_profile_index = index
+        self.active_profile = kids_profiles.get_active_profile(self.profiles, index)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._populate_profiles_list()
+
+    def _create_profile_dialog(self, *_args):
+        """Create a new profile with a simple name dialog."""
+        dialog = Gtk.Window()
+        dialog.set_transient_for(self)
+        dialog.set_modal(True)
+        dialog.set_title("Create Profile")
+        dialog.set_default_size(400, 150)
+        
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(16)
+        box.set_margin_bottom(16)
+        box.set_margin_start(16)
+        box.set_margin_end(16)
+        
+        label = Gtk.Label(label="Profile name:")
+        entry = Gtk.Entry()
+        entry.set_text("New Profile")
+        
+        buttons = Gtk.Box(spacing=8)
+        buttons.set_halign(Gtk.Align.CENTER)
+        
+        create_btn = Gtk.Button(label="Create")
+        cancel_btn = Gtk.Button(label="Cancel")
+        
+        def do_create(*_):
+            name = entry.get_text().strip()
+            if name:
+                new_index = kids_profiles.create_profile(self.profiles, name)
+                self.active_profile_index = new_index
+                self.active_profile = kids_profiles.get_active_profile(self.profiles, new_index)
+                kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+                self._populate_profiles_list()
+            dialog.close()
+        
+        create_btn.connect("clicked", do_create)
+        cancel_btn.connect("clicked", lambda *_: dialog.close())
+        entry.connect("activate", do_create)
+        
+        buttons.append(cancel_btn)
+        buttons.append(create_btn)
+        
+        box.append(label)
+        box.append(entry)
+        box.append(buttons)
+        dialog.set_child(box)
+        dialog.present()
+
+    def _rename_profile_dialog(self, index):
+        """Rename a profile."""
+        dialog = Gtk.Window()
+        dialog.set_transient_for(self)
+        dialog.set_modal(True)
+        dialog.set_title("Rename Profile")
+        dialog.set_default_size(400, 150)
+        
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(16)
+        box.set_margin_bottom(16)
+        box.set_margin_start(16)
+        box.set_margin_end(16)
+        
+        label = Gtk.Label(label="New name:")
+        entry = Gtk.Entry()
+        entry.set_text(self.profiles[index].name)
+        
+        buttons = Gtk.Box(spacing=8)
+        buttons.set_halign(Gtk.Align.CENTER)
+        
+        rename_btn = Gtk.Button(label="Rename")
+        cancel_btn = Gtk.Button(label="Cancel")
+        
+        def do_rename(*_):
+            name = entry.get_text().strip()
+            if name:
+                kids_profiles.rename_profile(self.profiles, index, name)
+                kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+                self._populate_profiles_list()
+            dialog.close()
+        
+        rename_btn.connect("clicked", do_rename)
+        cancel_btn.connect("clicked", lambda *_: dialog.close())
+        entry.connect("activate", do_rename)
+        
+        buttons.append(cancel_btn)
+        buttons.append(rename_btn)
+        
+        box.append(label)
+        box.append(entry)
+        box.append(buttons)
+        dialog.set_child(box)
+        dialog.present()
+
+    def _delete_profile(self, index):
+        """Delete a profile (cannot delete last one)."""
+        if len(self.profiles) <= 1:
+            return
+        self.active_profile_index = kids_profiles.delete_profile(
+            self.profiles, self.active_profile_index, index
+        )
+        self.active_profile = kids_profiles.get_active_profile(self.profiles, self.active_profile_index)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._populate_profiles_list()
 
     def _load_settings_form(self):
         text, message = kids_voice.settings_form(
@@ -1250,8 +1584,37 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.speaker.say(result["speech"], voice=self._landed_voice, fallback=False)
         self._render_toddler()
         if result["done"]:
+            # Increment completed words
+            self.active_profile.completed_words += 1
+            kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+            self._update_star_count()
+            
+            # Check for celebration (every 10 words)
+            if self.active_profile.completed_words % 10 == 0:
+                self._show_celebration()
+            
             self._cancel_advance()
             self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_word)
+
+    def _show_celebration(self):
+        """Show brief celebration for milestone."""
+        if not hasattr(self, "celebration"):
+            return
+        
+        self.celebration.set_text("🎉 Amazing! 🎉")
+        self.celebration.set_visible(True)
+        
+        # Hide after 2 seconds
+        if self.celebration_timer:
+            GLib.source_remove(self.celebration_timer)
+        self.celebration_timer = GLib.timeout_add(2000, self._hide_celebration)
+
+    def _hide_celebration(self):
+        """Hide celebration message."""
+        self.celebration_timer = 0
+        if hasattr(self, "celebration"):
+            self.celebration.set_visible(False)
+        return False
 
     def _advance_word(self):
         self.advance_timer = 0
@@ -1276,6 +1639,27 @@ class KidsWindow(Gtk.ApplicationWindow):
         # Ignore keys that were pressed while inactive until they're released
         if token in self.suppressed_keys:
             return True
+        
+        # Theme picker navigation
+        if self.mode == "theme_picker":
+            if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+                if keyval == Gdk.KEY_Left:
+                    self.selected_theme_index = (self.selected_theme_index - 1) % len(kids_profiles.THEMES)
+                else:
+                    self.selected_theme_index = (self.selected_theme_index + 1) % len(kids_profiles.THEMES)
+                self._update_theme_selection()
+                return True
+            elif keyval == Gdk.KEY_space or keyval in RETURN_KEYS:
+                self._pick_theme()
+                return True
+            # Any letter or number moves selection
+            ch = typed_char(keyval)
+            if ch is not None:
+                self.selected_theme_index = (self.selected_theme_index + 1) % len(kids_profiles.THEMES)
+                self._update_theme_selection()
+                return True
+            return True
+        
         if self.mode == "settings" and keyval == Gdk.KEY_Escape:
             self.show_home()
             return True
