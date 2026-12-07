@@ -14,20 +14,23 @@ from gi.repository import GLib, Gtk
 
 from kids_logic import WORDS
 from kids_typing import KidsWindow, word_picture_path
+import kids_profiles
 
 
 def test_all_words_have_pictures():
-    """Verify every word in WORDS has a picture file."""
+    """Verify every word in WORDS has a picture file in all themes."""
     missing = []
-    for word in WORDS:
-        path = word_picture_path(word)
-        if path is None:
-            missing.append(word)
-        elif not os.path.isfile(path):
-            missing.append(f"{word} (path={path} but file missing)")
+    for theme in kids_profiles.THEMES:
+        for word in WORDS:
+            path = word_picture_path(word, theme)
+            if path is None:
+                missing.append(f"{theme}/{word}")
+            elif not os.path.isfile(path):
+                missing.append(f"{theme}/{word} (path={path} but file missing)")
     if missing:
-        raise RuntimeError(f"Missing picture files: {', '.join(missing)}")
-    print(f"✓ All {len(WORDS)} words have picture files", flush=True)
+        raise RuntimeError(f"Missing picture files: {', '.join(missing[:20])}...")
+    total = len(WORDS) * len(kids_profiles.THEMES)
+    print(f"✓ All {total} word pictures present ({len(WORDS)} words × {len(kids_profiles.THEMES)} themes)", flush=True)
 
 
 def test_missing_picture_handled():

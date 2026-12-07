@@ -39,6 +39,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 
 import kids_voice
+import kids_profiles
 from kids_mix import Speaker
 from kids_ring import paint_hold_ring
 
@@ -379,11 +380,32 @@ def typed_char(keyval):
     return None
 
 
-def word_picture_path(word):
-    """Return the path to the picture for this word, or None if not found."""
+def word_picture_path(word, theme="simple"):
+    """Return the path to the picture for this word in the given theme.
+    
+    Falls back to simple theme if the themed file is missing.
+    Returns None if neither exists.
+    """
     if not word:
         return None
-    path = os.path.join(APP_DIR, "assets", "words", f"{word}.png")
+    
+    # Try requested theme first
+    path = os.path.join(APP_DIR, "assets", "words", theme, f"{word}.png")
+    if os.path.isfile(path):
+        return path
+    
+    # Fallback to simple theme
+    if theme != "simple":
+        path = os.path.join(APP_DIR, "assets", "words", "simple", f"{word}.png")
+        if os.path.isfile(path):
+            return path
+    
+    return None
+
+
+def theme_sample_path(theme):
+    """Return the path to the sample image for this theme."""
+    path = os.path.join(APP_DIR, "assets", "words", theme, "sample.png")
     if os.path.isfile(path):
         return path
     return None
@@ -611,6 +633,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.add_css_class("loading")
         self.set_decorated(False)
         self.set_default_size(1280, 800)
+
+        # Load profiles
+        self.profiles, self.active_profile_index = kids_profiles.load_profiles()
+        self.active_profile = kids_profiles.get_active_profile(
+            self.profiles, self.active_profile_index
+        )
 
         self.mode = "loading"
         self.lesson = None
@@ -1151,7 +1179,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         while (child := self.letter_row.get_first_child()) is not None:
             self.letter_row.remove(child)
         word = self.lesson.word
-        picture_path = word_picture_path(word)
+        # Use active profile's theme (default to 'simple' if theme is None)
+        theme = self.active_profile.theme or "simple"
+        picture_path = word_picture_path(word, theme)
         if picture_path:
             self.word_picture.set_filename(picture_path)
             self.word_picture.set_visible(True)
