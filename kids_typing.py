@@ -809,25 +809,39 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         # Leave bottom margin (7% of height)
         playfield_height = height * 0.93
         
-        # Draw radar sweep line from center
+        # Clip rendering to playfield area
+        ctx.save()
+        ctx.rectangle(0, 0, width, playfield_height)
+        ctx.clip()
+        
+        # Draw radar sweep line from center to edge
+        # Match the normalized coordinate space used in hit detection
         center_x = width / 2
         center_y = playfield_height / 2
-        radar_length = min(width, playfield_height) * 0.4
         
-        ctx.save()
+        # Calculate ray direction in normalized space, then convert to pixels
+        # This matches how hit detection works (normalized coords with aspect ratio)
+        angle = self.game.radar_angle
+        # Extend ray to reach any letter position (diagonal distance in normalized space)
+        ray_length_normalized = math.sqrt(0.5**2 + 0.5**2) + 0.1  # Diagonal + margin
+        dx_norm = ray_length_normalized * math.cos(angle)
+        dy_norm = ray_length_normalized * math.sin(angle)
+        
+        # Convert to pixel space
+        end_x = center_x + dx_norm * width
+        end_y = center_y + dy_norm * playfield_height
+        
         ctx.set_source_rgba(0.42, 0.33, 0.25, 0.15)  # Subtle sweep
         ctx.set_line_width(2)
         ctx.move_to(center_x, center_y)
-        angle = self.game.radar_angle
-        end_x = center_x + radar_length * math.cos(angle)
-        end_y = center_y + radar_length * math.sin(angle)
         ctx.line_to(end_x, end_y)
         ctx.stroke()
-        ctx.restore()
         
         # Draw letters
         for letter_state in kids_arcade.get_letters_state(self.game):
             self._draw_letter(ctx, letter_state, width, playfield_height)
+        
+        ctx.restore()  # Remove clip
         
         # Draw score in corner
         ctx.set_source_rgb(0.17, 0.14, 0.09)  # #2c2416
@@ -1527,6 +1541,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
+        # Stop game timer if active
+        if hasattr(self, 'letter_invaders_widget') and self.letter_invaders_widget:
+            self.letter_invaders_widget.stop()
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
@@ -1575,6 +1592,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
+        # Stop game timer if active
+        if hasattr(self, 'letter_invaders_widget') and self.letter_invaders_widget:
+            self.letter_invaders_widget.stop()
         self.mode = "arcade_list"
         self.back.set_label("Modes")
         self.back.set_visible(True)
