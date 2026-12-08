@@ -250,6 +250,37 @@ button.mode .mode-sub { color: #8a7260; }
 .mode-title { font-size: 52px; font-weight: 800; }
 .mode-sub { font-size: 22px; font-weight: 700; }
 
+.arcade-title {
+  font-size: 48px;
+  font-weight: 800;
+  color: #2c2416;
+  margin-bottom: 30px;
+}
+.arcade-game-tile {
+  background-color: #9b87f5;
+  border-radius: 24px;
+  padding: 20px;
+  cursor: pointer;
+}
+.arcade-game-visual {
+  background-color: #e9e3ff;
+  border-radius: 16px;
+  padding: 40px;
+}
+.arcade-game-icon {
+  font-size: 80px;
+}
+.arcade-game-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #2c2416;
+}
+.arcade-game-desc {
+  font-size: 16px;
+  color: #2c2416;
+  opacity: 0.8;
+}
+
 button.back,
 button.back:hover,
 button.back:active {
@@ -935,6 +966,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._infant_page(), "infant")
         self.stack.add_named(self._toddler_page(), "toddler")
         self.stack.add_named(self._arcade_page(), "arcade")
+        self.stack.add_named(self._letter_invaders_page(), "letter_invaders")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
 
@@ -1380,8 +1412,53 @@ class KidsWindow(Gtk.ApplicationWindow):
         return self.toddler_page_box
     
     def _arcade_page(self):
-        """Arcade page - for now just Letter Invaders game."""
-        # Create Letter Invaders widget
+        """Arcade page with game selection list."""
+        page = self._centered(6)
+        page.set_margin_bottom(70)
+        
+        # Title
+        title = Gtk.Label(label="Arcade Games")
+        title.add_css_class("arcade-title")
+        page.append(title)
+        
+        # Game tiles container
+        self.arcade_games_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+        self.arcade_games_box.set_halign(Gtk.Align.CENTER)
+        
+        # Letter Invaders tile
+        self.letter_invaders_tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.letter_invaders_tile.add_css_class("arcade-game-tile")
+        self.letter_invaders_tile.set_size_request(300, 300)
+        
+        # Game icon/visual
+        game_visual = Gtk.Box()
+        game_visual.add_css_class("arcade-game-visual")
+        game_visual.set_vexpand(True)
+        game_icon = Gtk.Label(label="🎯")
+        game_icon.add_css_class("arcade-game-icon")
+        game_visual.append(game_icon)
+        
+        # Game title
+        game_title = Gtk.Label(label="Letter Invaders")
+        game_title.add_css_class("arcade-game-title")
+        
+        # Game description
+        game_desc = Gtk.Label(label="Type falling letters before they reach the bottom!")
+        game_desc.add_css_class("arcade-game-desc")
+        game_desc.set_wrap(True)
+        game_desc.set_max_width_chars(30)
+        
+        self.letter_invaders_tile.append(game_visual)
+        self.letter_invaders_tile.append(game_title)
+        self.letter_invaders_tile.append(game_desc)
+        
+        self.arcade_games_box.append(self.letter_invaders_tile)
+        page.append(self.arcade_games_box)
+        
+        return page
+    
+    def _letter_invaders_page(self):
+        """Letter Invaders game page."""
         self.letter_invaders_widget = LetterInvadersWidget(difficulty="beginner")
         return self.letter_invaders_widget
 
@@ -1494,12 +1571,22 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._announce_word()
     
     def show_arcade(self):
-        """Show arcade mode - Letter Invaders game."""
+        """Show arcade game list."""
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
-        self.mode = "arcade"
+        self.mode = "arcade_list"
         self.back.set_label("Modes")
+        self.back.set_visible(True)
+        self.stack.set_visible_child_name("arcade")
+    
+    def show_letter_invaders(self):
+        """Start Letter Invaders game."""
+        self._cancel_advance()
+        self._stop_listening()
+        self._clear_loading_chrome()
+        self.mode = "letter_invaders"
+        self.back.set_label("Arcade")
         self.back.set_visible(True)
         
         # Get difficulty from profile
@@ -1515,7 +1602,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_invaders_widget.last_update = GLib.get_monotonic_time()
         self.letter_invaders_widget.start()
         
-        self.stack.set_visible_child_name("arcade")
+        self.stack.set_visible_child_name("letter_invaders")
 
     def _update_star_count(self):
         """Update the star count display."""
@@ -2072,6 +2159,19 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._update_theme_selection()
                 return True
             return True
+        
+        # Arcade list navigation (before chord bookkeeping)
+        if self.mode == "arcade_list":
+            if keyval in (Gdk.KEY_Return, Gdk.KEY_space):
+                self.show_letter_invaders()
+                return True
+        
+        # Letter Invaders game navigation (before chord bookkeeping)
+        if self.mode == "letter_invaders":
+            if keyval == Gdk.KEY_Escape:
+                self.show_arcade()
+                return True
+        
         if name is not None:
             others = any(
                 held == name and held_token != token
@@ -2106,12 +2206,13 @@ class KidsWindow(Gtk.ApplicationWindow):
             self._infant_type(ch)
         elif ch is not None and self.mode == "toddler" and not self.waiting_voice:
             self._toddler_type(ch)
-        elif ch is not None and self.mode == "arcade":
-            # Handle arcade mode typing (Letter Invaders)
+        elif ch is not None and self.mode == "letter_invaders":
+            # Handle Letter Invaders game typing
             if self.letter_invaders_widget.type_letter(ch):
                 # Play correct sound if available
                 if hasattr(self.speaker, 'correct_sound'):
                     self.speaker.correct_sound()
+        
         return True
 
     def on_key_released(self, _controller, _keyval, keycode, _state):

@@ -1405,24 +1405,36 @@ def main_arcade():
                 win.selected_mode = 2
                 win._update_home_selection()
                 
-                # Activate arcade mode
+                # Activate arcade mode (should show game list)
                 press(win, Gdk.KEY_Return, 36)
                 release(win, Gdk.KEY_Return, 36)
                 
-                if win.mode != "arcade":
-                    raise RuntimeError(f"Should be in arcade mode, got {win.mode}")
+                if win.mode != "arcade_list":
+                    raise RuntimeError(f"Should be in arcade_list mode, got {win.mode}")
                 
                 # Test window size - must fit 1280x800 screen
                 win_width = win.get_width()
                 win_height = win.get_height()
                 if win_width > 1280 or win_height > 800:
                     raise RuntimeError(
-                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on arcade"
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on arcade list"
                     )
                 
-                # Type a letter to test game interaction
-                # Give the game a moment to spawn letters
+                # Press Enter to start Letter Invaders
                 import time
+                time.sleep(0.3)
+                press(win, Gdk.KEY_Return, 36)
+                release(win, Gdk.KEY_Return, 36)
+                time.sleep(0.3)
+                
+                if win.mode != "letter_invaders":
+                    raise RuntimeError(f"Should be in letter_invaders mode, got {win.mode}")
+                
+                # Basic check that game is running (has a widget)
+                if not hasattr(win, "letter_invaders_widget"):
+                    raise RuntimeError("No letter_invaders_widget found")
+                
+                # Give the game a moment to spawn letters
                 time.sleep(0.5)
                 
                 # Try typing a few letters
@@ -1430,9 +1442,13 @@ def main_arcade():
                 tap(win, letter_key("E"), 26)
                 tap(win, letter_key("T"), 28)
                 
-                # Basic check that game is running (has a widget)
-                if not hasattr(win, "letter_invaders_widget"):
-                    raise RuntimeError("No letter_invaders_widget found")
+                # Test Escape returns to arcade list
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                time.sleep(0.2)
+                
+                if win.mode != "arcade_list":
+                    raise RuntimeError(f"Escape should return to arcade_list, got {win.mode}")
                 
                 if win.letter_invaders_widget.game is None:
                     raise RuntimeError("Game not initialized")

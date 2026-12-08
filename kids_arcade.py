@@ -119,9 +119,9 @@ def update_game(state: LetterInvadersState, dt: float):
         # Fall
         letter.y += letter.velocity * dt
         
-        # Check if reached bottom
-        if letter.y >= 1.0:
-            # Fade out
+        # Check if reached bottom margin (7% from bottom = y >= 0.93)
+        if letter.y >= 0.93:
+            # Fade out gradually
             letter.alpha -= state.FADE_SPEED * dt
             if letter.alpha <= 0:
                 letters_to_remove.append(letter)
