@@ -1077,13 +1077,14 @@ class KidsWindow(Gtk.ApplicationWindow):
         difficulty_strip.set_halign(Gtk.Align.CENTER)
         
         self.difficulty_tiles = []
-        difficulty_examples = [("CAT", "Beginner", "Matches the letters on your keyboard"),
-                               ("cat", "Medium", "Lowercase, not like the keys"),
-                               ("CaT", "Advanced", "Mixed upper and lowercase")]
+        difficulty_examples = [("CAT", "Beginner", "Matches your keyboard"),
+                               ("cat", "Medium", "Lowercase letters"),
+                               ("CaT", "Advanced", "Mixed case")]
         
         for idx, (example, caption, note) in enumerate(difficulty_examples):
             tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             tile.add_css_class("difficulty-tile")
+            tile.set_size_request(110, 160)
             
             label = Gtk.Label(label=example)
             label.add_css_class("difficulty-label")
@@ -1095,7 +1096,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             note_label.add_css_class("difficulty-note")
             note_label.set_wrap(True)
             note_label.set_justify(Gtk.Justification.CENTER)
-            note_label.set_max_width_chars(20)
+            note_label.set_max_width_chars(16)
+            note_label.set_wrap_mode(Gtk.WrapMode.WORD)
             
             tile.append(label)
             tile.append(caption_label)

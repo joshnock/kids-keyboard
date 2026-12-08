@@ -1206,6 +1206,14 @@ def main_difficulty():
                 if win.mode != "home":
                     raise RuntimeError(f"Should be on home after theme picker, got {win.mode}")
                 
+                # Test window size on home (modes) screen - must fit 1280x800
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on modes screen"
+                    )
+                
                 # Check difficulty tiles are present
                 if len(win.difficulty_tiles) != 3:
                     raise RuntimeError(f"Should have 3 difficulty tiles, got {len(win.difficulty_tiles)}")
@@ -1277,6 +1285,15 @@ def main_difficulty():
                     
                     if win.mode != "toddler":
                         raise RuntimeError(f"Should be in toddler mode for {description}")
+                    
+                    # Test window size on toddler screen - must fit 1280x800 (only check once)
+                    if difficulty_idx == 0:
+                        win_width = win.get_width()
+                        win_height = win.get_height()
+                        if win_width > 1280 or win_height > 800:
+                            raise RuntimeError(
+                                f"Window {win_width}x{win_height} exceeds 1280x800 screen on toddler screen"
+                            )
                     
                     win.speaker.finish()  # Finish word announcement
                     
