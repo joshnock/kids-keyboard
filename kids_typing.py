@@ -812,7 +812,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mark_box.set_halign(Gtk.Align.END)
         self.mark_box.set_valign(Gtk.Align.END)
         self.mark_box.set_margin_end(16)
-        self.mark_box.set_margin_bottom(14)
+        self.mark_box.set_margin_bottom(70)
         self.mark_box.set_can_target(False)
         self.mark_box.append(self.hold_ring)
         self.mark_box.append(self.watermark)
@@ -1155,7 +1155,8 @@ class KidsWindow(Gtk.ApplicationWindow):
                 kids_profiles.save_profiles(self.profiles, self.active_profile_index)
 
     def _infant_page(self):
-        self.infant_page_box = self._centered(12)
+        self.infant_page_box = self._centered(6)
+        self.infant_page_box.set_margin_bottom(70)
         self.giant_key = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.giant_key.add_css_class("giant-key")
         self.giant_key.set_halign(Gtk.Align.CENTER)
@@ -1181,7 +1182,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         return self.infant_page_box
 
     def _toddler_page(self):
-        self.toddler_page_box = self._centered(12)
+        self.toddler_page_box = self._centered(6)
+        self.toddler_page_box.set_margin_bottom(70)
         
         # Star count at top
         self.star_count = Gtk.Label(label="⭐ 0")
@@ -1193,8 +1195,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
         self.word_picture = Gtk.Picture()
-        # Let picture scale with window height (cap at 85% of original 280 = 238)
-        self.word_picture.set_size_request(180, 180)
+        # Scale picture to fit window height with proper margins
+        self.word_picture.set_size_request(120, 120)
         self.word_picture.set_can_shrink(True)
         self.word_picture.set_halign(Gtk.Align.CENTER)
         self.word_picture.set_valign(Gtk.Align.CENTER)

@@ -1286,32 +1286,38 @@ def main_difficulty():
                     if win.mode != "toddler":
                         raise RuntimeError(f"Should be in toddler mode for {description}")
                     
-                    # Test window size on toddler screen - must fit 1280x800 (only check once)
+                    # Test window size on toddler screen - must fit 1280x800 (check at both resolutions)
+                    win_width = win.get_width()
+                    win_height = win.get_height()
+                    
+                    # Only check window dimensions at 1280x800
                     if difficulty_idx == 0:
-                        win_width = win.get_width()
-                        win_height = win.get_height()
                         if win_width > 1280 or win_height > 800:
                             raise RuntimeError(
                                 f"Window {win_width}x{win_height} exceeds 1280x800 screen on toddler screen"
                             )
-                        
-                        # Check that tile row and progress bar fit with margin
-                        # Their bottom edges must be at least 5% of window height above window bottom
-                        letter_row_alloc = win.letter_row.get_allocation()
-                        letter_row_bottom = letter_row_alloc.y + letter_row_alloc.height
-                        min_margin = win_height * 0.05
-                        if letter_row_bottom > win_height - min_margin:
+                    
+                    # Check that tile row and progress bar fit with margin at both resolutions
+                    # Their bottom edges must be at or below 93% of window height (7% margin)
+                    max_bottom = win_height * 0.93
+                    
+                    # Use compute_bounds to get widget position relative to window
+                    success, bounds = win.letter_row.compute_bounds(win)
+                    if success:
+                        letter_row_bottom = bounds.get_y() + bounds.get_height()
+                        if letter_row_bottom > max_bottom:
                             raise RuntimeError(
-                                f"Letter row bottom {letter_row_bottom} too close to window bottom {win_height} "
-                                f"(need {min_margin:.1f}px margin)"
+                                f"Letter row bottom {letter_row_bottom:.1f} exceeds {max_bottom:.1f} "
+                                f"(93% of {win_height})"
                             )
-                        
-                        word_bar_alloc = win.word_bar.get_allocation()
-                        word_bar_bottom = word_bar_alloc.y + word_bar_alloc.height
-                        if word_bar_bottom > win_height - min_margin:
+                    
+                    success, bounds = win.word_bar.compute_bounds(win)
+                    if success:
+                        word_bar_bottom = bounds.get_y() + bounds.get_height()
+                        if word_bar_bottom > max_bottom:
                             raise RuntimeError(
-                                f"Progress bar bottom {word_bar_bottom} too close to window bottom {win_height} "
-                                f"(need {min_margin:.1f}px margin)"
+                                f"Progress bar bottom {word_bar_bottom:.1f} exceeds {max_bottom:.1f} "
+                                f"(93% of {win_height})"
                             )
                     
                     win.speaker.finish()  # Finish word announcement
