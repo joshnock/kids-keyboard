@@ -39,7 +39,7 @@ class LetterInvadersState:
     # Constants
     FALL_SPEED: float = 0.15  # Fraction of screen per second
     FADE_SPEED: float = 2.0  # Alpha per second when fading out
-    EXPLOSION_DURATION: float = 0.3  # Seconds
+    EXPLOSION_DURATION: float = 0.6  # Seconds (big, obvious burst)
     GLOW_DURATION: float = 0.5  # Seconds
     GLOW_MAX_SCALE: float = 1.3  # Peak scale during glow
 

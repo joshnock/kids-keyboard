@@ -802,28 +802,42 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         if width <= 0 or height <= 0:
             return
         
-        # Background
-        ctx.set_source_rgb(0.996, 0.965, 0.918)  # #fff6ea
-        ctx.paint()
-        
         # Leave bottom margin (7% of height)
         playfield_height = height * 0.93
+        
+        # Dark space background
+        ctx.set_source_rgb(0.08, 0.10, 0.18)  # Dark navy #141829
+        ctx.rectangle(0, 0, width, playfield_height)
+        ctx.fill()
+        
+        # Draw static stars
+        ctx.set_source_rgba(1, 1, 1, 0.6)
+        import random
+        star_rng = random.Random(42)  # Deterministic stars
+        for _ in range(40):
+            x = star_rng.uniform(0, width)
+            y = star_rng.uniform(0, playfield_height)
+            size = star_rng.uniform(0.5, 1.5)
+            ctx.arc(x, y, size, 0, 2 * math.pi)
+            ctx.fill()
+        
+        # Bottom margin background
+        ctx.set_source_rgb(0.996, 0.965, 0.918)  # #fff6ea
+        ctx.rectangle(0, playfield_height, width, height - playfield_height)
+        ctx.fill()
         
         # Clip rendering to playfield area
         ctx.save()
         ctx.rectangle(0, 0, width, playfield_height)
         ctx.clip()
         
-        # Draw radar sweep line from center to edge
-        # Match the normalized coordinate space used in hit detection
+        # Draw radar sweep with trailing wedge
         center_x = width / 2
         center_y = playfield_height / 2
         
-        # Calculate ray direction in normalized space, then convert to pixels
-        # This matches how hit detection works (normalized coords with aspect ratio)
+        # Calculate ray direction in normalized space
         angle = self.game.radar_angle
-        # Extend ray to reach any letter position (diagonal distance in normalized space)
-        ray_length_normalized = math.sqrt(0.5**2 + 0.5**2) + 0.1  # Diagonal + margin
+        ray_length_normalized = math.sqrt(0.5**2 + 0.5**2) + 0.1
         dx_norm = ray_length_normalized * math.cos(angle)
         dy_norm = ray_length_normalized * math.sin(angle)
         
@@ -831,11 +845,32 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         end_x = center_x + dx_norm * width
         end_y = center_y + dy_norm * playfield_height
         
-        ctx.set_source_rgba(0.42, 0.33, 0.25, 0.15)  # Subtle sweep
-        ctx.set_line_width(2)
+        # Draw trailing wedge (~25 degrees behind)
+        wedge_angle = math.radians(25)
+        ctx.set_source_rgba(0.0, 0.8, 0.7, 0.2)  # Teal translucent
+        ctx.move_to(center_x, center_y)
+        
+        # Arc from current angle back 25 degrees
+        for i in range(10):
+            t = i / 10.0
+            wedge_a = angle - wedge_angle * t
+            wedge_x = center_x + (width * 0.6) * math.cos(wedge_a)
+            wedge_y = center_y + (playfield_height * 0.6) * math.sin(wedge_a)
+            ctx.line_to(wedge_x, wedge_y)
+        ctx.close_path()
+        ctx.fill()
+        
+        # Draw bright radar line
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 0.9)  # Bright teal #00f2cc
+        ctx.set_line_width(3.5)
         ctx.move_to(center_x, center_y)
         ctx.line_to(end_x, end_y)
         ctx.stroke()
+        
+        # Draw center dot
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 1.0)
+        ctx.arc(center_x, center_y, 4, 0, 2 * math.pi)
+        ctx.fill()
         
         # Draw letters
         for letter_state in kids_arcade.get_letters_state(self.game):
@@ -843,14 +878,42 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         
         ctx.restore()  # Remove clip
         
-        # Draw score in corner
+        # Draw score with cairo star
         ctx.set_source_rgb(0.17, 0.14, 0.09)  # #2c2416
         ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         ctx.set_font_size(24)
-        score_text = f"⭐ {self.game.score}"
+        score_text = f"{self.game.score}"
         extents = ctx.text_extents(score_text)
+        
+        # Draw star
+        star_x = width - extents.width - 50
+        star_y = 32
+        self._draw_star(ctx, star_x, star_y, 10, 5)
+        
+        # Draw score number
         ctx.move_to(width - extents.width - 20, 40)
         ctx.show_text(score_text)
+    
+    def _draw_star(self, ctx, cx, cy, outer, inner):
+        """Draw a 5-pointed star."""
+        ctx.save()
+        ctx.set_source_rgb(1.0, 0.84, 0.0)  # Gold #ffd700
+        
+        # Draw star with 5 points
+        for i in range(10):
+            angle = math.pi / 2 + (i * 2 * math.pi / 10)
+            radius = outer if i % 2 == 0 else inner
+            x = cx + radius * math.cos(angle)
+            y = cy - radius * math.sin(angle)
+            
+            if i == 0:
+                ctx.move_to(x, y)
+            else:
+                ctx.line_to(x, y)
+        
+        ctx.close_path()
+        ctx.fill()
+        ctx.restore()
     
     def _draw_letter(self, ctx, letter_state, width, playfield_height):
         """Draw a single letter."""
@@ -876,10 +939,15 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         char_x = -extents.width / 2 - extents.x_bearing
         char_y = -extents.height / 2 - extents.y_bearing
         
-        # Draw glow if active
+        # Draw saturated glow halo if active
         if glow > 0:
-            ctx.set_source_rgba(0.98, 0.72, 0.01, glow * 0.5)  # #fbb601
-            ctx.arc(0, 0, 40, 0, 2 * math.pi)
+            # Radial gradient from bright yellow to transparent
+            gradient = cairo.RadialGradient(0, 0, 0, 0, 0, 50)
+            gradient.add_color_stop_rgba(0, 1.0, 0.95, 0.0, glow * 0.8)  # Bright yellow center
+            gradient.add_color_stop_rgba(0.5, 1.0, 0.8, 0.0, glow * 0.5)  # Orange mid
+            gradient.add_color_stop_rgba(1, 1.0, 0.6, 0.0, 0)  # Transparent edge
+            ctx.set_source(gradient)
+            ctx.arc(0, 0, 50, 0, 2 * math.pi)
             ctx.fill()
         
         # Draw explosion effect
@@ -887,30 +955,49 @@ class LetterInvadersWidget(Gtk.DrawingArea):
             progress = letter_state["explosion_progress"]
             self._draw_explosion(ctx, progress)
         
-        # Draw the letter
-        ctx.set_source_rgba(0.17, 0.14, 0.09, alpha)  # #2c2416
+        # Draw the letter (white on dark background)
+        ctx.set_source_rgba(1.0, 1.0, 1.0, alpha)  # White letters
         ctx.move_to(char_x, char_y)
         ctx.show_text(char)
         
         ctx.restore()
     
     def _draw_explosion(self, ctx, progress):
-        """Draw explosion particle burst."""
-        # Simple radial burst
-        num_particles = 8
-        max_radius = 60
+        """Draw big colorful explosion burst."""
+        num_particles = 20
+        max_radius = 100
+        
+        # Draw bright flash ring at start
+        if progress < 0.3:
+            flash_alpha = (0.3 - progress) / 0.3
+            ctx.set_source_rgba(1.0, 1.0, 0.8, flash_alpha * 0.6)
+            ctx.arc(0, 0, 60 * (1 + progress), 0, 2 * math.pi)
+            ctx.fill()
+        
+        # Draw colorful particles
+        colors = [
+            (1.0, 0.3, 0.3),  # Red
+            (1.0, 0.6, 0.0),  # Orange
+            (1.0, 0.9, 0.0),  # Yellow
+            (0.0, 0.9, 0.5),  # Green
+            (0.0, 0.7, 1.0),  # Cyan
+        ]
         
         for i in range(num_particles):
-            angle = (2 * math.pi * i) / num_particles
-            radius = max_radius * progress
+            angle = (2 * math.pi * i) / num_particles + (progress * 0.5)
+            # Vary travel distance
+            travel = 0.7 + (i % 5) * 0.15
+            radius = max_radius * progress * travel
             x = radius * math.cos(angle)
             y = radius * math.sin(angle)
             
             # Particles fade out
             alpha = 1.0 - progress
-            size = 4 * (1.0 - progress * 0.5)
+            size = 5 * (1.0 - progress * 0.5)
             
-            ctx.set_source_rgba(0.98, 0.72, 0.01, alpha)  # Orange particles
+            # Cycle through colors
+            color = colors[i % len(colors)]
+            ctx.set_source_rgba(*color, alpha)
             ctx.arc(x, y, size, 0, 2 * math.pi)
             ctx.fill()
 
@@ -1242,6 +1329,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         
         buttons = Gtk.Box(spacing=32)
         buttons.set_halign(Gtk.Align.CENTER)
+        buttons.set_margin_start(48)
+        buttons.set_margin_end(48)
         
         self.infant_button_box = self._mode_button(
             "Infant",
