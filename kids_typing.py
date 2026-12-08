@@ -960,15 +960,15 @@ class LetterInvadersWidget(Gtk.DrawingArea):
     def _draw_explosion(self, ctx, progress):
         """Draw big colorful explosion burst with expanding ring."""
         num_particles = 24
-        max_radius = 160
         
         # Draw bright expanding ring (stroke, not fill) - no gray disk
-        if progress < 0.4:
-            flash_alpha = (0.4 - progress) / 0.4
-            # Bright yellow/white ring
-            ctx.set_source_rgba(1.0, 1.0, 0.6, flash_alpha * 0.8)
-            ctx.set_line_width(8 * (1 - progress * 0.5))
-            ctx.arc(0, 0, 80 * (1 + progress * 2), 0, 2 * math.pi)
+        if progress < 0.5:
+            flash_alpha = (0.5 - progress) / 0.5
+            # Bright yellow/white ring - new path to avoid stray lines
+            ctx.new_path()
+            ctx.set_source_rgba(1.0, 0.92, 0.3, flash_alpha)  # Bright yellow
+            ctx.set_line_width(10 * (1 - progress * 0.5))
+            ctx.arc(0, 0, 100 * (1 + progress * 2), 0, 2 * math.pi)
             ctx.stroke()
         
         # Draw colorful particles (larger, travel farther)
@@ -982,9 +982,11 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         
         for i in range(num_particles):
             angle = (2 * math.pi * i) / num_particles + (progress * 0.5)
-            # Vary travel distance (100-160px range)
-            travel = 0.65 + (i % 7) * 0.08
-            radius = max_radius * progress * travel
+            # Travel distance: at progress=0.4, particles should be at 100-160px
+            # Base travel is 250px * progress, then scaled by particle variation
+            base_distance = 250 * progress
+            variation = 0.4 + (i % 7) * 0.1  # 0.4 to 1.0
+            radius = base_distance * variation
             x = radius * math.cos(angle)
             y = radius * math.sin(angle)
             
@@ -993,8 +995,9 @@ class LetterInvadersWidget(Gtk.DrawingArea):
             # Larger particles: 6-10px
             size = 10 * (1.0 - progress * 0.4)
             
-            # Cycle through colors
+            # Cycle through colors - each particle on its own path
             color = colors[i % len(colors)]
+            ctx.new_path()
             ctx.set_source_rgba(*color, alpha)
             ctx.arc(x, y, size, 0, 2 * math.pi)
             ctx.fill()
@@ -1089,7 +1092,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mark_box.set_halign(Gtk.Align.END)
         self.mark_box.set_valign(Gtk.Align.END)
         self.mark_box.set_margin_end(16)
-        self.mark_box.set_margin_bottom(100)
+        self.mark_box.set_margin_bottom(16)
         self.mark_box.set_can_target(False)
         self.mark_box.append(self.hold_ring)
         self.mark_box.append(self.watermark)
