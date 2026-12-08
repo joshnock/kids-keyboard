@@ -54,13 +54,14 @@ from kids_logic import (
     ExitChord,
     ToddlerLesson,
     word_voice_phrases,
+    display_letters,
 )
 
 ADVANCE_MS = 1600
 HINT_MS = 1000
 HINT_WIDTH = 720
 HINT_HEIGHT = 248
-PICTURE_SIZE = 280
+PICTURE_SIZE = 238  # 85% of original 280
 # A MacBook-shaped keyboard. Each row is 15 key-units wide.
 # A one-character letter or digit is drawn. Every other key is only a shape.
 HINT_BOARD = (
@@ -174,6 +175,45 @@ window.kids {
   padding: 8px 16px;
   background-color: rgba(255, 255, 255, 0.9);
   border-radius: 999px;
+}
+
+.difficulty-strip {
+  margin-top: 12px;
+}
+.difficulty-tile {
+  background-color: #ffffff;
+  border-radius: 16px;
+  min-width: 110px;
+  min-height: 160px;
+  padding: 14px 18px;
+  margin: 0 6px;
+  border: 4px solid transparent;
+}
+.difficulty-tile.selected {
+  border-color: #c2410c;
+  background-color: #fff4e6;
+}
+.difficulty-tile.focused {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.3);
+}
+.difficulty-label {
+  font-size: 24px;
+  font-weight: 800;
+  color: #2c2416;
+}
+.difficulty-caption {
+  font-size: 16px;
+  font-weight: 700;
+  color: #8a7260;
+  margin-top: 6px;
+}
+.difficulty-note {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a08878;
+  margin-top: 8px;
+  max-width: 150px;
 }
 
 button.mode,
@@ -733,6 +773,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.theme_cards = []
         self.profile_rows = []
         self.celebration_timer = 0
+        self.selected_mode = 1  # 0=infant, 1=toddler
+        self.selected_difficulty = 0  # Index into DIFFICULTIES
+        self.home_focus = "mode"  # "mode" or "difficulty"
+        self.difficulty_tiles = []
+        self.display_letters = []  # Cased letters for current word
+        self.display_rng = random.Random()
 
         self.stack = Gtk.Stack()
         self.stack.set_hexpand(True)
@@ -766,7 +812,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mark_box.set_halign(Gtk.Align.END)
         self.mark_box.set_valign(Gtk.Align.END)
         self.mark_box.set_margin_end(16)
-        self.mark_box.set_margin_bottom(14)
+        self.mark_box.set_margin_bottom(70)
         self.mark_box.set_can_target(False)
         self.mark_box.append(self.hold_ring)
         self.mark_box.append(self.watermark)
@@ -997,32 +1043,120 @@ class KidsWindow(Gtk.ApplicationWindow):
         subtitle.set_wrap(True)
         subtitle.set_justify(Gtk.Justification.CENTER)
         subtitle.set_max_width_chars(32)
+        
+        # Mode buttons container
+        modes_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        modes_container.set_halign(Gtk.Align.CENTER)
+        
         buttons = Gtk.Box(spacing=32)
         buttons.set_halign(Gtk.Align.CENTER)
-        buttons.append(
-            self._mode_button(
-                "Infant",
-                "Hear the letters",
-                "infant-mode",
-                lambda *_args: self.show_infant(),
-            )
+        
+        self.infant_button_box = self._mode_button(
+            "Infant",
+            "Hear the letters",
+            "infant-mode",
+            lambda *_args: self.show_infant(),
         )
-        buttons.append(
-            self._mode_button(
-                "Toddler",
-                "Spell a word",
-                "toddler-mode",
-                lambda *_args: self.show_toddler(),
-            )
+        buttons.append(self.infant_button_box)
+        
+        # Toddler button with difficulty strip below
+        toddler_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        toddler_column.set_halign(Gtk.Align.CENTER)
+        
+        self.toddler_button_box = self._mode_button(
+            "Toddler",
+            "Spell a word",
+            "toddler-mode",
+            lambda *_args: self.show_toddler(),
         )
+        toddler_column.append(self.toddler_button_box)
+        
+        # Difficulty strip
+        difficulty_strip = Gtk.Box(spacing=8)
+        difficulty_strip.add_css_class("difficulty-strip")
+        difficulty_strip.set_halign(Gtk.Align.CENTER)
+        
+        self.difficulty_tiles = []
+        difficulty_examples = [("CAT", "Beginner", "Matches your keyboard"),
+                               ("cat", "Medium", "Lowercase letters"),
+                               ("CaT", "Advanced", "Mixed case")]
+        
+        for idx, (example, caption, note) in enumerate(difficulty_examples):
+            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            tile.add_css_class("difficulty-tile")
+            tile.set_size_request(110, 160)
+            
+            label = Gtk.Label(label=example)
+            label.add_css_class("difficulty-label")
+            
+            caption_label = Gtk.Label(label=caption)
+            caption_label.add_css_class("difficulty-caption")
+            
+            note_label = Gtk.Label(label=note)
+            note_label.add_css_class("difficulty-note")
+            note_label.set_wrap(True)
+            note_label.set_justify(Gtk.Justification.CENTER)
+            note_label.set_max_width_chars(16)
+            note_label.set_wrap_mode(Gtk.WrapMode.WORD)
+            
+            tile.append(label)
+            tile.append(caption_label)
+            tile.append(note_label)
+            
+            # Make clickable
+            gesture = Gtk.GestureClick()
+            gesture.connect("released", lambda g, n, x, y, i=idx: self._select_difficulty(i))
+            tile.add_controller(gesture)
+            
+            difficulty_strip.append(tile)
+            self.difficulty_tiles.append(tile)
+        
+        toddler_column.append(difficulty_strip)
+        buttons.append(toddler_column)
+        
+        modes_container.append(buttons)
+        
         page.append(AppMark(112))
         page.append(title)
         page.append(subtitle)
-        page.append(buttons)
+        page.append(modes_container)
+        
+        self._update_home_selection()
         return page
+    
+    def _select_difficulty(self, index):
+        """Select a difficulty level by clicking."""
+        self.selected_difficulty = index
+        self.selected_mode = 1  # Toddler
+        self.home_focus = "difficulty"
+        self._update_home_selection()
+    
+    def _update_home_selection(self):
+        """Update visual selection on home screen."""
+        # Update difficulty tiles - selected always shows, focused adds emphasis
+        for i, tile in enumerate(self.difficulty_tiles):
+            # Selected state (always visible for current difficulty)
+            if i == self.selected_difficulty:
+                tile.add_css_class("selected")
+            else:
+                tile.remove_css_class("selected")
+            
+            # Focus state (additional highlight when navigating in strip)
+            if i == self.selected_difficulty and self.home_focus == "difficulty":
+                tile.add_css_class("focused")
+            else:
+                tile.remove_css_class("focused")
+        
+        # Store selected difficulty in profile when changed
+        if hasattr(self, 'active_profile'):
+            difficulty = kids_profiles.DIFFICULTIES[self.selected_difficulty]
+            if self.active_profile.difficulty != difficulty:
+                kids_profiles.set_difficulty(self.profiles, self.active_profile_index, difficulty)
+                kids_profiles.save_profiles(self.profiles, self.active_profile_index)
 
     def _infant_page(self):
-        page = self._centered(18)
+        self.infant_page_box = self._centered(6)
+        self.infant_page_box.set_margin_bottom(70)
         self.giant_key = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.giant_key.add_css_class("giant-key")
         self.giant_key.set_halign(Gtk.Align.CENTER)
@@ -1043,12 +1177,13 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_name = Gtk.Label(label="Press any key")
         self.letter_name.add_css_class("infant-name")
         self.letter_name.add_css_class("idle")
-        page.append(self.giant_key)
-        page.append(self.letter_name)
-        return page
+        self.infant_page_box.append(self.giant_key)
+        self.infant_page_box.append(self.letter_name)
+        return self.infant_page_box
 
     def _toddler_page(self):
-        page = self._centered(18)
+        self.toddler_page_box = self._centered(6)
+        self.toddler_page_box.set_margin_bottom(70)
         
         # Star count at top
         self.star_count = Gtk.Label(label="⭐ 0")
@@ -1060,8 +1195,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
         self.word_picture = Gtk.Picture()
-        self.word_picture.set_size_request(PICTURE_SIZE, PICTURE_SIZE)
-        self.word_picture.set_can_shrink(False)
+        # Scale picture to fit window height with proper margins
+        self.word_picture.set_size_request(120, 120)
+        self.word_picture.set_can_shrink(True)
         self.word_picture.set_halign(Gtk.Align.CENTER)
         self.word_picture.set_valign(Gtk.Align.CENTER)
         self.word_picture.set_can_target(False)
@@ -1079,14 +1215,14 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.celebration.add_css_class("praise")
         self.celebration.set_visible(False)
         
-        page.append(self.star_count)
-        page.append(self.prompt)
-        page.append(self.word_picture)
-        page.append(self.letter_row)
-        page.append(self.word_bar)
-        page.append(self.hint_key)
-        page.append(self.celebration)
-        return page
+        self.toddler_page_box.append(self.star_count)
+        self.toddler_page_box.append(self.prompt)
+        self.toddler_page_box.append(self.word_picture)
+        self.toddler_page_box.append(self.letter_row)
+        self.toddler_page_box.append(self.word_bar)
+        self.toddler_page_box.append(self.hint_key)
+        self.toddler_page_box.append(self.celebration)
+        return self.toddler_page_box
 
     def _settings_page(self):
         page = self._centered(18)
@@ -1156,6 +1292,17 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
+        
+        # Load profile's difficulty
+        try:
+            self.selected_difficulty = kids_profiles.DIFFICULTIES.index(self.active_profile.difficulty)
+        except (ValueError, AttributeError):
+            self.selected_difficulty = 0
+        
+        self.selected_mode = 1  # Default to toddler
+        self.home_focus = "mode"
+        self._update_home_selection()
+        
         self.stack.set_visible_child_name("home")
 
     def show_infant(self):
@@ -1169,6 +1316,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.giant_key.remove_css_class("struck")
         self.letter_name.set_text("Press any key")
         self.letter_name.add_css_class("idle")
+        
         self.stack.set_visible_child_name("infant")
 
     def show_toddler(self):
@@ -1180,6 +1328,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_label("Modes")
         self.back.set_visible(True)
         self._update_star_count()
+        
         self.stack.set_visible_child_name("toddler")
         self._announce_word()
 
@@ -1420,6 +1569,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._landed_voice = None
         self._word_serial += 1
         serial = self._word_serial
+        
+        # Generate display letters for this word
+        difficulty = self.active_profile.difficulty if hasattr(self, 'active_profile') else 'beginner'
+        self.display_letters = display_letters(self.lesson.word, difficulty, self.display_rng)
+        
         if self.mode == "toddler":
             self._render_toddler()
         self.speaker.prepare_word(
@@ -1545,7 +1699,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         else:
             self.word_picture.set_paintable(None)
             self.word_picture.set_visible(False)
-        for index, ch in enumerate(word):
+        
+        # Use display_letters if available, otherwise uppercase
+        letters_to_show = self.display_letters if self.display_letters else [ch.upper() for ch in word]
+        
+        for index, display_ch in enumerate(letters_to_show):
             if self._word_loading:
                 state = "disabled"
             elif self.lesson.finished or index < self.lesson.pos:
@@ -1554,7 +1712,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                 state = "current"
             else:
                 state = "todo"
-            self.letter_row.append(self._letter_key(ch, state))
+            self.letter_row.append(self._letter_key(display_ch, state))
         self._refresh_hint()
         if getattr(self, "word_bar", None) is not None:
             self.word_bar.set_visible(self._word_loading)
@@ -1644,6 +1802,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         if self.mode != "toddler" or self.lesson is None:
             return False
         self._drop_current_word()
+        self.display_letters = []  # Clear for next word
         self.lesson.advance()
         self._announce_word()
         return False
@@ -1673,6 +1832,36 @@ class KidsWindow(Gtk.ApplicationWindow):
             return True
         name = chord_name(keyval)
         self.down_names[token] = name
+        
+        # Home screen navigation (after chord bookkeeping)
+        if self.mode == "home":
+            if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+                if self.home_focus == "mode":
+                    # Switch between infant/toddler
+                    self.selected_mode = 1 - self.selected_mode
+                    self._update_home_selection()
+                elif self.home_focus == "difficulty":
+                    # Navigate difficulty tiles
+                    if keyval == Gdk.KEY_Left:
+                        self.selected_difficulty = (self.selected_difficulty - 1) % len(kids_profiles.DIFFICULTIES)
+                    else:
+                        self.selected_difficulty = (self.selected_difficulty + 1) % len(kids_profiles.DIFFICULTIES)
+                    self._update_home_selection()
+                return True
+            elif keyval in (Gdk.KEY_Up, Gdk.KEY_Down):
+                if self.selected_mode == 1:  # Toddler mode
+                    # Toggle between mode button and difficulty strip
+                    self.home_focus = "difficulty" if self.home_focus == "mode" else "mode"
+                    self._update_home_selection()
+                return True
+            elif keyval == Gdk.KEY_space or keyval in RETURN_KEYS:
+                # Activate selected mode
+                if self.selected_mode == 0:
+                    self.show_infant()
+                else:
+                    self.show_toddler()
+                return True
+            return True
         
         # Theme picker navigation (after chord bookkeeping)
         if self.mode == "theme_picker":

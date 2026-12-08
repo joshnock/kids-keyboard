@@ -68,3 +68,7 @@ jobs:
     - name: Run window tests - profiles
       timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --profiles
+    
+    - name: Run window tests - difficulty
+      timeout-minutes: 3
+      run: xvfb-run -a python3 test_kids_window.py --difficulty

@@ -13,18 +13,22 @@ from pathlib import Path
 
 THEMES = ("simple", "80s", "90s", "pixel")
 DEFAULT_THEME = "simple"
+DIFFICULTIES = ("beginner", "medium", "advanced")
+DEFAULT_DIFFICULTY = "beginner"
 
 
 class Profile:
-    """One child's profile with theme and stats."""
+    """One child's profile with theme, difficulty, and stats."""
     
-    def __init__(self, name, theme=None, completed_words=0, word_stats=None):
+    def __init__(self, name, theme=None, completed_words=0, word_stats=None, difficulty=None):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
         self.completed_words = completed_words
         # word_stats slot for future spaced repetition:
         # {"word": {"attempts": N, "avg_ms_per_letter": float, "last_seen": timestamp}}
         self.word_stats = word_stats or {}
+        # Difficulty level for toddler mode
+        self.difficulty = difficulty if difficulty in DIFFICULTIES else DEFAULT_DIFFICULTY
     
     def to_dict(self):
         return {
@@ -32,6 +36,7 @@ class Profile:
             "theme": self.theme,
             "completed_words": self.completed_words,
             "word_stats": self.word_stats,
+            "difficulty": self.difficulty,
         }
     
     @classmethod
@@ -40,11 +45,16 @@ class Profile:
         theme = data.get("theme")
         if theme == "":
             theme = None
+        # Missing or invalid difficulty defaults to beginner
+        difficulty = data.get("difficulty", DEFAULT_DIFFICULTY)
+        if difficulty not in DIFFICULTIES:
+            difficulty = DEFAULT_DIFFICULTY
         return cls(
             name=data.get("name", ""),
             theme=theme,
             completed_words=data.get("completed_words", 0),
             word_stats=data.get("word_stats", {}),
+            difficulty=difficulty,
         )
 
 
@@ -207,3 +217,11 @@ def rename_profile(profiles, index, new_name):
         new_name = f"{base} {i}"
     
     profiles[index].name = new_name
+
+
+def set_difficulty(profiles, active_index, difficulty):
+    """Set difficulty level for active profile."""
+    if difficulty not in DIFFICULTIES:
+        difficulty = DEFAULT_DIFFICULTY
+    if 0 <= active_index < len(profiles):
+        profiles[active_index].difficulty = difficulty

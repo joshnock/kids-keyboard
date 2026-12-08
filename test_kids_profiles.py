@@ -212,6 +212,78 @@ class ProfileTests(unittest.TestCase):
         loaded, _ = kids_profiles.load_profiles()
         self.assertEqual(loaded[0].word_stats["cat"]["attempts"], 3)
         self.assertAlmostEqual(loaded[0].word_stats["cat"]["avg_ms"], 250.5)
+    
+    def test_default_difficulty_is_beginner(self):
+        """New profiles default to beginner difficulty."""
+        profile = kids_profiles.Profile("Test")
+        self.assertEqual(profile.difficulty, "beginner")
+    
+    def test_difficulty_persists(self):
+        """Difficulty is saved and loaded."""
+        profiles = [
+            kids_profiles.Profile("Test", difficulty="advanced")
+        ]
+        kids_profiles.save_profiles(profiles, 0)
+        
+        loaded, _ = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].difficulty, "advanced")
+    
+    def test_legacy_profiles_without_difficulty_load(self):
+        """Old profiles.json without difficulty field load as beginner."""
+        # Create a profile dict without difficulty
+        old_data = {
+            "profiles": [{
+                "name": "Legacy",
+                "theme": "simple",
+                "completed_words": 5,
+                "word_stats": {}
+            }],
+            "active_index": 0
+        }
+        
+        path = kids_profiles.profiles_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        import json
+        with open(path, "w") as f:
+            json.dump(old_data, f)
+        
+        loaded, _ = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].difficulty, "beginner")
+    
+    def test_invalid_difficulty_falls_back_to_beginner(self):
+        """Invalid difficulty values fall back to beginner."""
+        profile = kids_profiles.Profile("Test", difficulty="invalid")
+        self.assertEqual(profile.difficulty, "beginner")
+        
+        # Also test from_dict
+        data = {"name": "Test", "difficulty": "unknown"}
+        profile2 = kids_profiles.Profile.from_dict(data)
+        self.assertEqual(profile2.difficulty, "beginner")
+    
+    def test_set_difficulty(self):
+        """set_difficulty updates the profile's difficulty."""
+        profiles = [
+            kids_profiles.Profile("Test", difficulty="beginner")
+        ]
+        
+        kids_profiles.set_difficulty(profiles, 0, "advanced")
+        self.assertEqual(profiles[0].difficulty, "advanced")
+        
+        # Invalid difficulty falls back to beginner
+        kids_profiles.set_difficulty(profiles, 0, "invalid")
+        self.assertEqual(profiles[0].difficulty, "beginner")
+    
+    def test_difficulty_separate_per_profile(self):
+        """Each profile has its own difficulty setting."""
+        profiles = [
+            kids_profiles.Profile("Alice", difficulty="beginner"),
+            kids_profiles.Profile("Bob", difficulty="advanced")
+        ]
+        kids_profiles.save_profiles(profiles, 0)
+        
+        loaded, _ = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].difficulty, "beginner")
+        self.assertEqual(loaded[1].difficulty, "advanced")
 
 
 if __name__ == "__main__":

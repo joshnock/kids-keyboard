@@ -17,6 +17,7 @@ from kids_logic import (  # noqa: E402
     WORDS,
     ExitChord,
     ToddlerLesson,
+    display_letters,
 )
 
 
@@ -164,6 +165,71 @@ class ToddlerTests(unittest.TestCase):
     def test_empty_list_is_rejected(self):
         with self.assertRaises(ValueError):
             ToddlerLesson([], lambda words: None)
+
+
+class DisplayLettersTests(unittest.TestCase):
+    def test_beginner_uppercase(self):
+        import random
+        rng = random.Random(42)
+        result = display_letters("cat", "beginner", rng)
+        self.assertEqual(result, ["C", "A", "T"])
+        
+    def test_medium_lowercase(self):
+        import random
+        rng = random.Random(42)
+        result = display_letters("dog", "medium", rng)
+        self.assertEqual(result, ["d", "o", "g"])
+    
+    def test_advanced_mixed_case(self):
+        import random
+        rng = random.Random(42)
+        result = display_letters("cat", "advanced", rng)
+        # Should be mixed case
+        letters = [ch for ch in result if ch.isalpha()]
+        self.assertEqual(len(letters), 3)
+        # At least one uppercase and one lowercase (for 2+ letter words)
+        has_upper = any(ch.isupper() for ch in letters)
+        has_lower = any(ch.islower() for ch in letters)
+        self.assertTrue(has_upper and has_lower)
+    
+    def test_advanced_never_all_same_case_for_multiple_letters(self):
+        import random
+        # Test multiple seeds to ensure not all same case
+        for seed in range(100):
+            rng = random.Random(seed)
+            result = display_letters("cat", "advanced", rng)
+            letters = [ch for ch in result if ch.isalpha()]
+            if len(letters) >= 2:
+                all_upper = all(ch.isupper() for ch in letters)
+                all_lower = all(ch.islower() for ch in letters)
+                self.assertFalse(all_upper and all_lower,
+                                 f"seed {seed} produced all same case: {result}")
+    
+    def test_same_seed_same_output(self):
+        import random
+        rng1 = random.Random(123)
+        result1 = display_letters("dog", "advanced", rng1)
+        rng2 = random.Random(123)
+        result2 = display_letters("dog", "advanced", rng2)
+        self.assertEqual(result1, result2)
+    
+    def test_letters_preserved(self):
+        import random
+        rng = random.Random(42)
+        word = "fish"
+        result = display_letters(word, "advanced", rng)
+        self.assertEqual(len(result), len(word))
+        for i, ch in enumerate(word):
+            self.assertEqual(result[i].lower(), ch.lower())
+    
+    def test_non_letters_unchanged(self):
+        import random
+        rng = random.Random(42)
+        # If there were words with non-letters
+        result_b = display_letters("a", "beginner", rng)
+        self.assertEqual(result_b, ["A"])
+        result_m = display_letters("a", "medium", rng)
+        self.assertEqual(result_m, ["a"])
 
 
 if __name__ == "__main__":
