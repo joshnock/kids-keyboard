@@ -123,8 +123,8 @@ window.kids {
 }
 .theme-card {
   border-radius: 28px;
-  min-width: 240px;
-  min-height: 340px;
+  min-width: 177px;
+  min-height: 300px;
   padding: 20px;
   background-color: #ffffff;
   border: 6px solid transparent;
@@ -882,11 +882,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         title = Gtk.Label(label="Pick your theme!")
         title.add_css_class("theme-picker-title")
         
-        cards_box = Gtk.Box(spacing=24)
+        cards_box = Gtk.Box(spacing=16)
         cards_box.set_halign(Gtk.Align.CENTER)
         
         self.theme_cards = []
-        for theme in kids_profiles.THEMES:
+        for index, theme in enumerate(kids_profiles.THEMES):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             card.add_css_class("theme-card")
             
@@ -895,7 +895,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             sample_path = theme_sample_path(theme)
             if sample_path:
                 picture.set_filename(sample_path)
-                picture.set_size_request(220, 220)
+                picture.set_size_request(170, 170)
                 picture.set_can_shrink(True)
             
             # Label
@@ -904,6 +904,12 @@ class KidsWindow(Gtk.ApplicationWindow):
             
             card.append(picture)
             card.append(label)
+            
+            # Add click handler
+            gesture = Gtk.GestureClick()
+            gesture.connect("released", lambda g, n, x, y, i=index: self._select_theme_card(i))
+            card.add_controller(gesture)
+            
             cards_box.append(card)
             self.theme_cards.append(card)
         
@@ -912,6 +918,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._update_theme_selection()
         return page
 
+    def _select_theme_card(self, index):
+        """Select a theme card by clicking."""
+        self.selected_theme_index = index
+        self._update_theme_selection()
+    
     def _update_theme_selection(self):
         """Update visual selection of theme cards."""
         for index, card in enumerate(self.theme_cards):
@@ -1089,6 +1100,13 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.profiles_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.profiles_list.add_css_class("profile-list")
         
+        # Wrap profiles list in a scrolled window so it doesn't grow indefinitely
+        profiles_scroll = Gtk.ScrolledWindow()
+        profiles_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        profiles_scroll.set_max_content_height(300)
+        profiles_scroll.set_propagate_natural_height(True)
+        profiles_scroll.set_child(self.profiles_list)
+        
         profiles_buttons = Gtk.Box(spacing=8)
         profiles_buttons.set_halign(Gtk.Align.CENTER)
         
@@ -1123,7 +1141,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         
         page.append(title)
         page.append(profiles_label)
-        page.append(self.profiles_list)
+        page.append(profiles_scroll)
         page.append(profiles_buttons)
         page.append(label)
         page.append(self.key_entry)
@@ -1135,6 +1153,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
+        
+        # Check if theme picker is needed before showing home
+        if kids_profiles.needs_theme_picker(self.active_profile):
+            self.show_theme_picker()
+            return
+        
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
@@ -1230,6 +1254,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.active_profile = kids_profiles.get_active_profile(self.profiles, index)
         kids_profiles.save_profiles(self.profiles, self.active_profile_index)
         self._populate_profiles_list()
+        
+        # Show theme picker if the switched profile has no theme
+        if kids_profiles.needs_theme_picker(self.active_profile):
+            self.show_theme_picker()
 
     def _create_profile_dialog(self, *_args):
         """Create a new profile with a simple name dialog."""
@@ -1641,7 +1669,18 @@ class KidsWindow(Gtk.ApplicationWindow):
         if token in self.suppressed_keys:
             return True
         
-        # Theme picker navigation
+        if self.mode == "settings" and keyval == Gdk.KEY_Escape:
+            self.show_home()
+            return True
+        if self.hearing_word or token in self.ignored_down:
+            self.ignored_down.add(token)
+            return True
+        if token in self.down_names:
+            return True
+        name = chord_name(keyval)
+        self.down_names[token] = name
+        
+        # Theme picker navigation (after chord bookkeeping)
         if self.mode == "theme_picker":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if keyval == Gdk.KEY_Left:
@@ -1660,17 +1699,6 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._update_theme_selection()
                 return True
             return True
-        
-        if self.mode == "settings" and keyval == Gdk.KEY_Escape:
-            self.show_home()
-            return True
-        if self.hearing_word or token in self.ignored_down:
-            self.ignored_down.add(token)
-            return True
-        if token in self.down_names:
-            return True
-        name = chord_name(keyval)
-        self.down_names[token] = name
         if name is not None:
             others = any(
                 held == name and held_token != token
