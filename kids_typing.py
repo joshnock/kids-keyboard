@@ -896,7 +896,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             if sample_path:
                 picture.set_filename(sample_path)
                 picture.set_size_request(220, 220)
-                picture.set_can_shrink(False)
+                picture.set_can_shrink(True)
             
             # Label
             label = Gtk.Label(label=theme)
