@@ -547,6 +547,9 @@ def main_loading():
                     win.stack.set_visible_child_name("loading")
                     win.add_css_class("loading")
                     win._letters_ready()
+                    # First run shows theme picker, pick a theme to get to home
+                    if win.mode == "theme_picker":
+                        tap(win, Gdk.KEY_space, 65)
                     if win.mode != "home" or win.stack.get_visible_child_name() != "home":
                         raise RuntimeError("letters ready did not open home")
                     if win.has_css_class("loading") or win._loading_pulse:

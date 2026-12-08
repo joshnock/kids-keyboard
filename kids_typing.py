@@ -1153,12 +1153,6 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
-        
-        # Check if theme picker is needed before showing home
-        if kids_profiles.needs_theme_picker(self.active_profile):
-            self.show_theme_picker()
-            return
-        
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
