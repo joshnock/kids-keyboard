@@ -1155,7 +1155,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                 kids_profiles.save_profiles(self.profiles, self.active_profile_index)
 
     def _infant_page(self):
-        self.infant_page_box = self._centered(18)
+        self.infant_page_box = self._centered(12)
         self.giant_key = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.giant_key.add_css_class("giant-key")
         self.giant_key.set_halign(Gtk.Align.CENTER)
@@ -1181,7 +1181,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         return self.infant_page_box
 
     def _toddler_page(self):
-        self.toddler_page_box = self._centered(18)
+        self.toddler_page_box = self._centered(12)
         
         # Star count at top
         self.star_count = Gtk.Label(label="⭐ 0")
@@ -1193,8 +1193,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.prompt = Gtk.Label(label="Your turn")
         self.prompt.add_css_class("toddler-prompt")
         self.word_picture = Gtk.Picture()
-        self.word_picture.set_size_request(PICTURE_SIZE, PICTURE_SIZE)
-        self.word_picture.set_can_shrink(False)
+        # Let picture scale with window height (cap at 85% of original 280 = 238)
+        self.word_picture.set_size_request(180, 180)
+        self.word_picture.set_can_shrink(True)
         self.word_picture.set_halign(Gtk.Align.CENTER)
         self.word_picture.set_valign(Gtk.Align.CENTER)
         self.word_picture.set_can_target(False)
@@ -1314,11 +1315,6 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_name.set_text("Press any key")
         self.letter_name.add_css_class("idle")
         
-        # Set bottom margin proportional to window height (7% with 50px minimum)
-        height = self.get_height()
-        margin = max(50, int(height * 0.07))
-        self.infant_page_box.set_margin_bottom(margin)
-        
         self.stack.set_visible_child_name("infant")
 
     def show_toddler(self):
@@ -1330,11 +1326,6 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_label("Modes")
         self.back.set_visible(True)
         self._update_star_count()
-        
-        # Set bottom margin proportional to window height (7% with 50px minimum)
-        height = self.get_height()
-        margin = max(50, int(height * 0.07))
-        self.toddler_page_box.set_margin_bottom(margin)
         
         self.stack.set_visible_child_name("toddler")
         self._announce_word()

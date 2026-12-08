@@ -1294,6 +1294,25 @@ def main_difficulty():
                             raise RuntimeError(
                                 f"Window {win_width}x{win_height} exceeds 1280x800 screen on toddler screen"
                             )
+                        
+                        # Check that tile row and progress bar fit with margin
+                        # Their bottom edges must be at least 5% of window height above window bottom
+                        letter_row_alloc = win.letter_row.get_allocation()
+                        letter_row_bottom = letter_row_alloc.y + letter_row_alloc.height
+                        min_margin = win_height * 0.05
+                        if letter_row_bottom > win_height - min_margin:
+                            raise RuntimeError(
+                                f"Letter row bottom {letter_row_bottom} too close to window bottom {win_height} "
+                                f"(need {min_margin:.1f}px margin)"
+                            )
+                        
+                        word_bar_alloc = win.word_bar.get_allocation()
+                        word_bar_bottom = word_bar_alloc.y + word_bar_alloc.height
+                        if word_bar_bottom > win_height - min_margin:
+                            raise RuntimeError(
+                                f"Progress bar bottom {word_bar_bottom} too close to window bottom {win_height} "
+                                f"(need {min_margin:.1f}px margin)"
+                            )
                     
                     win.speaker.finish()  # Finish word announcement
                     
