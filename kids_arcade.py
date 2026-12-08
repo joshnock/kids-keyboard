@@ -31,8 +31,9 @@ class LetterInvadersState:
     score: int = 0
     spawn_timer: float = 0.0  # Seconds until next spawn
     spawn_interval: float = 2.0  # Seconds between spawns
-    radar_angle: float = 0.0  # Radians (0-2π)
-    radar_speed: float = 1.0  # Radians per second (one sweep ≈ 6s)
+    radar_angle: float = 0.0  # Radians (-π/2 to π/2, 0 = straight up)
+    radar_direction: int = 1  # 1 = sweeping right, -1 = sweeping left
+    radar_speed: float = 1.0  # Radians per second
     difficulty: str = "beginner"  # beginner, medium, advanced
     rng: random.Random = field(default_factory=random.Random)
     
@@ -42,6 +43,7 @@ class LetterInvadersState:
     EXPLOSION_DURATION: float = 0.6  # Seconds (big, obvious burst)
     GLOW_DURATION: float = 0.5  # Seconds
     GLOW_MAX_SCALE: float = 1.3  # Peak scale during glow
+    RADAR_STATION_Y: float = 0.93  # Station at bottom, just above margin
 
 
 def create_game(difficulty: str = "beginner", seed: Optional[int] = None) -> LetterInvadersState:
@@ -80,9 +82,16 @@ def _spawn_letter(state: LetterInvadersState):
 
 def update_game(state: LetterInvadersState, dt: float):
     """Update game state by dt seconds."""
-    # Update radar sweep
-    state.radar_angle += state.radar_speed * dt
-    state.radar_angle %= (2 * math.pi)
+    # Update radar sweep (oscillates between -π/2 and π/2)
+    state.radar_angle += state.radar_speed * dt * state.radar_direction
+    
+    # Bounce at edges
+    if state.radar_angle >= math.pi / 2:
+        state.radar_angle = math.pi / 2
+        state.radar_direction = -1
+    elif state.radar_angle <= -math.pi / 2:
+        state.radar_angle = -math.pi / 2
+        state.radar_direction = 1
     
     # Spawn new letters
     state.spawn_timer -= dt
@@ -136,24 +145,27 @@ def update_game(state: LetterInvadersState, dt: float):
 
 def _check_radar_hits(state: LetterInvadersState):
     """Check if radar sweep hits any letters and trigger glow."""
-    # Radar sweep is a rotating line from center
-    # We check if the line recently passed through any letter's position
+    # Radar sweeps from bottom center station (0.5, RADAR_STATION_Y)
+    # Beam fans upward in 180° arc (left horizon to right horizon)
     
     for letter in state.letters:
         if letter.exploding or letter.glow_timer > 0:
             continue
         
-        # Calculate angle to letter from center
+        # Calculate angle to letter from station at bottom center
         dx = letter.x - 0.5
-        dy = letter.y - 0.5
-        letter_angle = math.atan2(dy, dx)
-        if letter_angle < 0:
-            letter_angle += 2 * math.pi
+        dy = letter.y - state.RADAR_STATION_Y
         
-        # Check if radar line just passed this angle (within a small window)
+        # Only hit letters above the station (dy < 0 since y increases downward)
+        if dy >= 0:
+            continue
+        
+        # Calculate angle (-π/2 = left, 0 = up, π/2 = right)
+        # Use -dy since we want upward-pointing angles
+        letter_angle = math.atan2(dx, -dy)
+        
+        # Check if radar beam is currently pointing at this letter (within ~10 degrees)
         angle_diff = abs(letter_angle - state.radar_angle)
-        if angle_diff > math.pi:
-            angle_diff = 2 * math.pi - angle_diff
         
         # Trigger glow if sweep line is within ~10 degrees
         if angle_diff < math.radians(10):

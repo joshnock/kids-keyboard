@@ -767,9 +767,33 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         self.game = kids_arcade.create_game(difficulty=difficulty)
         self.last_update = GLib.get_monotonic_time()
         self.timer_id = None
+        self.background_image = self._pick_background_image()
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_draw_func(self._draw)
+    
+    def _pick_background_image(self):
+        """Pick a random background image from assets/arcade/backgrounds/ if available."""
+        import os
+        from pathlib import Path
+        
+        bg_dir = Path(__file__).parent / "assets" / "arcade" / "backgrounds"
+        if not bg_dir.exists():
+            return None
+        
+        pngs = list(bg_dir.glob("*.png"))
+        if not pngs:
+            return None
+        
+        import random
+        chosen = random.choice(pngs)
+        
+        # Load as GdkPixbuf
+        try:
+            from gi.repository import GdkPixbuf
+            return GdkPixbuf.Pixbuf.new_from_file(str(chosen))
+        except Exception:
+            return None
     
     def start(self):
         """Start the game loop."""
@@ -805,72 +829,97 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         # Leave bottom margin (7% of height)
         playfield_height = height * 0.93
         
-        # Dark space background fills entire page
-        ctx.set_source_rgb(0.08, 0.10, 0.18)  # Dark navy #141829
-        ctx.paint()
-        
-        # Draw static stars in playfield area only
-        ctx.set_source_rgba(1, 1, 1, 0.6)
-        import random
-        star_rng = random.Random(42)  # Deterministic stars
-        for _ in range(40):
-            x = star_rng.uniform(0, width)
-            y = star_rng.uniform(0, playfield_height)
-            size = star_rng.uniform(0.5, 1.5)
-            ctx.arc(x, y, size, 0, 2 * math.pi)
-            ctx.fill()
+        # Draw background
+        if self.background_image:
+            # Aspect-fill background image with 25% dark overlay
+            img_w = self.background_image.get_width()
+            img_h = self.background_image.get_height()
+            
+            # Calculate scale to fill window
+            scale_x = width / img_w
+            scale_y = height / img_h
+            scale = max(scale_x, scale_y)
+            
+            # Center the image
+            scaled_w = img_w * scale
+            scaled_h = img_h * scale
+            offset_x = (width - scaled_w) / 2
+            offset_y = (height - scaled_h) / 2
+            
+            ctx.save()
+            ctx.translate(offset_x, offset_y)
+            ctx.scale(scale, scale)
+            Gdk.cairo_set_source_pixbuf(ctx, self.background_image, 0, 0)
+            ctx.paint()
+            ctx.restore()
+            
+            # Dark overlay for readability
+            ctx.set_source_rgba(0, 0, 0, 0.25)
+            ctx.paint()
+        else:
+            # Fallback: dark space background with stars
+            ctx.set_source_rgb(0.08, 0.10, 0.18)  # Dark navy #141829
+            ctx.paint()
+            
+            # Draw static stars in playfield area only
+            ctx.set_source_rgba(1, 1, 1, 0.6)
+            import random
+            star_rng = random.Random(42)
+            for _ in range(40):
+                x = star_rng.uniform(0, width)
+                y = star_rng.uniform(0, playfield_height)
+                size = star_rng.uniform(0.5, 1.5)
+                ctx.arc(x, y, size, 0, 2 * math.pi)
+                ctx.fill()
         
         # Clip rendering to playfield area
         ctx.save()
         ctx.rectangle(0, 0, width, playfield_height)
         ctx.clip()
         
-        # Draw radar sweep with trailing wedge
-        center_x = width / 2
-        center_y = playfield_height / 2
+        # Radar station at bottom center
+        station_x = width / 2
+        station_y = playfield_height  # At the bottom of playfield
         
-        # Calculate ray direction in normalized space
-        angle = self.game.radar_angle
-        ray_length_normalized = math.sqrt(0.5**2 + 0.5**2) + 0.1
-        dx_norm = ray_length_normalized * math.cos(angle)
-        dy_norm = ray_length_normalized * math.sin(angle)
+        # Draw radar sweep from station (fans upward 180°)
+        angle = self.game.radar_angle  # -π/2 to π/2
         
-        # Convert to pixel space
-        end_x = center_x + dx_norm * width
-        end_y = center_y + dy_norm * playfield_height
+        # Calculate beam endpoint (note: angle 0 = straight up, positive = right)
+        beam_length = playfield_height * 1.2
+        # Convert angle to screen coordinates (up is negative Y)
+        end_x = station_x + beam_length * math.sin(angle)
+        end_y = station_y - beam_length * math.cos(angle)
         
-        # Draw trailing wedge (~25 degrees behind)
-        wedge_angle = math.radians(25)
+        # Draw trailing wedge (~20 degrees behind beam)
+        wedge_angle = math.radians(20) * self.game.radar_direction
         ctx.set_source_rgba(0.0, 0.8, 0.7, 0.2)  # Teal translucent
-        ctx.move_to(center_x, center_y)
+        ctx.move_to(station_x, station_y)
         
-        # Arc from current angle back 25 degrees
-        for i in range(10):
-            t = i / 10.0
+        # Arc from current angle back
+        for i in range(12):
+            t = i / 12.0
             wedge_a = angle - wedge_angle * t
-            wedge_x = center_x + (width * 0.6) * math.cos(wedge_a)
-            wedge_y = center_y + (playfield_height * 0.6) * math.sin(wedge_a)
+            wedge_x = station_x + (playfield_height * 0.9) * math.sin(wedge_a)
+            wedge_y = station_y - (playfield_height * 0.9) * math.cos(wedge_a)
             ctx.line_to(wedge_x, wedge_y)
         ctx.close_path()
         ctx.fill()
         
-        # Draw bright radar line
-        ctx.set_source_rgba(0.0, 0.95, 0.8, 0.9)  # Bright teal #00f2cc
+        # Draw bright radar beam
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 0.9)  # Bright teal
         ctx.set_line_width(3.5)
-        ctx.move_to(center_x, center_y)
+        ctx.move_to(station_x, station_y)
         ctx.line_to(end_x, end_y)
         ctx.stroke()
-        
-        # Draw center dot
-        ctx.set_source_rgba(0.0, 0.95, 0.8, 1.0)
-        ctx.arc(center_x, center_y, 4, 0, 2 * math.pi)
-        ctx.fill()
         
         # Draw letters
         for letter_state in kids_arcade.get_letters_state(self.game):
             self._draw_letter(ctx, letter_state, width, playfield_height)
         
         ctx.restore()  # Remove clip
+        
+        # Draw radar station (outside clip, can extend into bottom margin)
+        self._draw_radar_station(ctx, station_x, station_y, width, height)
         
         # Draw score with cairo star
         ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
@@ -907,6 +956,36 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         
         ctx.close_path()
         ctx.fill()
+        ctx.restore()
+    
+    def _draw_radar_station(self, ctx, cx, cy, width, height):
+        """Draw the radar station at bottom center."""
+        ctx.save()
+        
+        # Station base (rectangular platform)
+        base_width = 50
+        base_height = 8
+        ctx.set_source_rgba(0.3, 0.35, 0.4, 0.9)  # Dark gray
+        ctx.rectangle(cx - base_width/2, cy - base_height, base_width, base_height)
+        ctx.fill()
+        
+        # Dish/dome (semi-circle on top of base)
+        dish_radius = 20
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 0.6)  # Teal translucent
+        ctx.arc(cx, cy - base_height, dish_radius, math.pi, 2 * math.pi)
+        ctx.fill()
+        
+        # Dish outline
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 1.0)  # Bright teal
+        ctx.set_line_width(2)
+        ctx.arc(cx, cy - base_height, dish_radius, math.pi, 2 * math.pi)
+        ctx.stroke()
+        
+        # Center emitter dot
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 1.0)
+        ctx.arc(cx, cy - base_height, 3, 0, 2 * math.pi)
+        ctx.fill()
+        
         ctx.restore()
     
     def _draw_letter(self, ctx, letter_state, width, playfield_height):

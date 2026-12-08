@@ -1488,6 +1488,104 @@ def main_arcade():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def main_arcade_screenshots():
+    """Capture arcade screenshots at exactly 1280x800."""
+    import tempfile
+    import shutil
+    
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-shots-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-arcade-shots")
+        app = Gtk.Application(application_id="kids.typing.arcade.shots")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                win.present()
+                
+                def later(delay, fn):
+                    def wrapper():
+                        try:
+                            fn()
+                        except Exception as e:
+                            print(f"Error in phase: {e}", flush=True)
+                            traceback.print_exc()
+                            failed["v"] = e
+                            app.quit()
+                        return False
+                    GLib.timeout_add(delay, wrapper)
+                
+                # Pick theme
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                
+                def phase_navigate():
+                    # Navigate to arcade
+                    win.selected_mode = 2
+                    win._update_home_selection()
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    later(300, phase_start_game)
+                
+                def phase_start_game():
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    later(1000, phase_glow)
+                
+                def phase_glow():
+                    # Capture glow screenshot
+                    shoot(win, "arcade-glow")
+                    src = "/tmp/kids-typing-arcade-glow.png"
+                    dst = "/opt/cursor/artifacts/arcade-glow.png"
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                        print(f"Captured {dst}", flush=True)
+                    later(50, phase_explode)
+                
+                def phase_explode():
+                    # Type a letter to trigger explosion
+                    if win.letter_invaders_widget and win.letter_invaders_widget.game.letters:
+                        letter = win.letter_invaders_widget.game.letters[0]
+                        keyval = Gdk.keyval_from_name(letter.char.lower())
+                        press(win, keyval, 24)
+                        release(win, keyval, 24)
+                    later(100, phase_capture_explode)
+                
+                def phase_capture_explode():
+                    shoot(win, "arcade-explode")
+                    src = "/tmp/kids-typing-arcade-explode.png"
+                    dst = "/opt/cursor/artifacts/arcade-explode.png"
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                        print(f"Captured {dst}", flush=True)
+                    app.quit()
+                
+                later(100, phase_navigate)
+                
+            except Exception as exc:
+                failed["v"] = exc
+                traceback.print_exc()
+                app.quit()
+        
+        app.connect("activate", activate)
+        app.run([])
+        
+        if failed["v"] is not None:
+            raise failed["v"]
+    
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1505,5 +1603,7 @@ if __name__ == "__main__":
         main_difficulty()
     elif "--arcade" in sys.argv:
         main_arcade()
+    elif "--arcade-screenshots" in sys.argv:
+        main_arcade_screenshots()
     else:
         main()
