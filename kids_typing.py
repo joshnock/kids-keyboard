@@ -1153,9 +1153,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                 kids_profiles.save_profiles(self.profiles, self.active_profile_index)
 
     def _infant_page(self):
-        page = self._centered(18)
-        # Add bottom margin (about 7% of typical fullscreen height)
-        page.set_margin_bottom(60)
+        self.infant_page_box = self._centered(18)
         self.giant_key = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.giant_key.add_css_class("giant-key")
         self.giant_key.set_halign(Gtk.Align.CENTER)
@@ -1176,14 +1174,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_name = Gtk.Label(label="Press any key")
         self.letter_name.add_css_class("infant-name")
         self.letter_name.add_css_class("idle")
-        page.append(self.giant_key)
-        page.append(self.letter_name)
-        return page
+        self.infant_page_box.append(self.giant_key)
+        self.infant_page_box.append(self.letter_name)
+        return self.infant_page_box
 
     def _toddler_page(self):
-        page = self._centered(18)
-        # Add bottom margin (about 7% of typical fullscreen height)
-        page.set_margin_bottom(60)
+        self.toddler_page_box = self._centered(18)
         
         # Star count at top
         self.star_count = Gtk.Label(label="⭐ 0")
@@ -1214,14 +1210,14 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.celebration.add_css_class("praise")
         self.celebration.set_visible(False)
         
-        page.append(self.star_count)
-        page.append(self.prompt)
-        page.append(self.word_picture)
-        page.append(self.letter_row)
-        page.append(self.word_bar)
-        page.append(self.hint_key)
-        page.append(self.celebration)
-        return page
+        self.toddler_page_box.append(self.star_count)
+        self.toddler_page_box.append(self.prompt)
+        self.toddler_page_box.append(self.word_picture)
+        self.toddler_page_box.append(self.letter_row)
+        self.toddler_page_box.append(self.word_bar)
+        self.toddler_page_box.append(self.hint_key)
+        self.toddler_page_box.append(self.celebration)
+        return self.toddler_page_box
 
     def _settings_page(self):
         page = self._centered(18)
@@ -1315,6 +1311,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.giant_key.remove_css_class("struck")
         self.letter_name.set_text("Press any key")
         self.letter_name.add_css_class("idle")
+        
+        # Set bottom margin proportional to window height (7% with 50px minimum)
+        height = self.get_height()
+        margin = max(50, int(height * 0.07))
+        self.infant_page_box.set_margin_bottom(margin)
+        
         self.stack.set_visible_child_name("infant")
 
     def show_toddler(self):
@@ -1326,6 +1328,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_label("Modes")
         self.back.set_visible(True)
         self._update_star_count()
+        
+        # Set bottom margin proportional to window height (7% with 50px minimum)
+        height = self.get_height()
+        margin = max(50, int(height * 0.07))
+        self.toddler_page_box.set_margin_bottom(margin)
+        
         self.stack.set_visible_child_name("toddler")
         self._announce_word()
 
