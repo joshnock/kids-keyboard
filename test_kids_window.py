@@ -1042,6 +1042,14 @@ def main_profiles():
                 if win.mode != "theme_picker":
                     raise RuntimeError(f"First run should show theme picker, got {win.mode}")
                 
+                # Test window size - must fit 1280x800 screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on theme picker"
+                    )
+                
                 if win.selected_theme_index != 0:
                     raise RuntimeError(f"Initial selection should be 0, got {win.selected_theme_index}")
                 
@@ -1071,6 +1079,14 @@ def main_profiles():
                 win.show_settings()
                 if win.mode != "settings":
                     raise RuntimeError(f"Should be in settings, got {win.mode}")
+                
+                # Test window size on settings screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on settings"
+                    )
                 
                 initial_count = len(win.profiles)
                 

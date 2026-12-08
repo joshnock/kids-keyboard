@@ -122,10 +122,10 @@ window.kids {
   color: #2c2416;
 }
 .theme-card {
-  border-radius: 32px;
-  min-width: 320px;
-  min-height: 400px;
-  padding: 24px;
+  border-radius: 28px;
+  min-width: 240px;
+  min-height: 340px;
+  padding: 20px;
   background-color: #ffffff;
   border: 6px solid transparent;
 }
@@ -144,7 +144,8 @@ window.kids {
   background-color: #ffffff;
   border-radius: 16px;
   padding: 16px;
-  min-width: 600px;
+  min-width: 500px;
+  max-width: 700px;
 }
 .profile-item {
   font-size: 24px;
@@ -894,7 +895,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             sample_path = theme_sample_path(theme)
             if sample_path:
                 picture.set_filename(sample_path)
-                picture.set_size_request(280, 280)
+                picture.set_size_request(220, 220)
                 picture.set_can_shrink(False)
             
             # Label
