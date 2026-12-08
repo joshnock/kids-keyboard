@@ -1401,6 +1401,14 @@ def main_arcade():
                 if win.mode != "home":
                     raise RuntimeError(f"Should be on home after theme picker, got {win.mode}")
                 
+                # Test window size on Modes screen - must fit 1280x800 and 1024x600
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280:
+                    raise RuntimeError(f"Window width {win_width} exceeds 1280 on Modes screen")
+                if win_height > 800:
+                    raise RuntimeError(f"Window height {win_height} exceeds 800 on Modes screen")
+                
                 # Navigate to arcade mode (mode 2)
                 win.selected_mode = 2
                 win._update_home_selection()
@@ -1429,6 +1437,14 @@ def main_arcade():
                 
                 if win.mode != "letter_invaders":
                     raise RuntimeError(f"Should be in letter_invaders mode, got {win.mode}")
+                
+                # Test window size on game screen - must still fit 1280x800
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280:
+                    raise RuntimeError(f"Window width {win_width} exceeds 1280 on game screen")
+                if win_height > 800:
+                    raise RuntimeError(f"Window height {win_height} exceeds 800 on game screen")
                 
                 # Basic check that game is running (has a widget)
                 if not hasattr(win, "letter_invaders_widget"):

@@ -231,7 +231,7 @@ button.mode:focus {
 }
 .mode-key {
   border-radius: 36px;
-  min-width: 340px;
+  min-width: 300px;
   min-height: 230px;
 }
 .mode-key.infant-mode { background-color: #e5926a; }
@@ -805,12 +805,11 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         # Leave bottom margin (7% of height)
         playfield_height = height * 0.93
         
-        # Dark space background
+        # Dark space background fills entire page
         ctx.set_source_rgb(0.08, 0.10, 0.18)  # Dark navy #141829
-        ctx.rectangle(0, 0, width, playfield_height)
-        ctx.fill()
+        ctx.paint()
         
-        # Draw static stars
+        # Draw static stars in playfield area only
         ctx.set_source_rgba(1, 1, 1, 0.6)
         import random
         star_rng = random.Random(42)  # Deterministic stars
@@ -820,11 +819,6 @@ class LetterInvadersWidget(Gtk.DrawingArea):
             size = star_rng.uniform(0.5, 1.5)
             ctx.arc(x, y, size, 0, 2 * math.pi)
             ctx.fill()
-        
-        # Bottom margin background
-        ctx.set_source_rgb(0.996, 0.965, 0.918)  # #fff6ea
-        ctx.rectangle(0, playfield_height, width, height - playfield_height)
-        ctx.fill()
         
         # Clip rendering to playfield area
         ctx.save()
@@ -879,19 +873,19 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         ctx.restore()  # Remove clip
         
         # Draw score with cairo star
-        ctx.set_source_rgb(0.17, 0.14, 0.09)  # #2c2416
         ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        ctx.set_font_size(24)
+        ctx.set_font_size(32)
         score_text = f"{self.game.score}"
         extents = ctx.text_extents(score_text)
         
         # Draw star
-        star_x = width - extents.width - 50
-        star_y = 32
-        self._draw_star(ctx, star_x, star_y, 10, 5)
+        star_x = width - extents.width - 56
+        star_y = 36
+        self._draw_star(ctx, star_x, star_y, 12, 6)
         
-        # Draw score number
-        ctx.move_to(width - extents.width - 20, 40)
+        # Draw score number (white on navy background)
+        ctx.set_source_rgb(1.0, 1.0, 1.0)  # White
+        ctx.move_to(width - extents.width - 20, 46)
         ctx.show_text(score_text)
     
     def _draw_star(self, ctx, cx, cy, outer, inner):
@@ -939,15 +933,16 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         char_x = -extents.width / 2 - extents.x_bearing
         char_y = -extents.height / 2 - extents.y_bearing
         
-        # Draw saturated glow halo if active
+        # Draw saturated glow halo if active (70px radius, bright yellow core)
         if glow > 0:
-            # Radial gradient from bright yellow to transparent
-            gradient = cairo.RadialGradient(0, 0, 0, 0, 0, 50)
-            gradient.add_color_stop_rgba(0, 1.0, 0.95, 0.0, glow * 0.8)  # Bright yellow center
-            gradient.add_color_stop_rgba(0.5, 1.0, 0.8, 0.0, glow * 0.5)  # Orange mid
-            gradient.add_color_stop_rgba(1, 1.0, 0.6, 0.0, 0)  # Transparent edge
+            # Radial gradient from very bright yellow to transparent
+            gradient = cairo.RadialGradient(0, 0, 0, 0, 0, 70)
+            gradient.add_color_stop_rgba(0, 1.0, 1.0, 0.0, glow * 0.95)  # Very bright yellow center
+            gradient.add_color_stop_rgba(0.4, 1.0, 0.9, 0.0, glow * 0.7)  # Bright yellow-orange
+            gradient.add_color_stop_rgba(0.7, 1.0, 0.7, 0.0, glow * 0.4)  # Orange mid
+            gradient.add_color_stop_rgba(1, 1.0, 0.5, 0.0, 0)  # Transparent edge
             ctx.set_source(gradient)
-            ctx.arc(0, 0, 50, 0, 2 * math.pi)
+            ctx.arc(0, 0, 70, 0, 2 * math.pi)
             ctx.fill()
         
         # Draw explosion effect
@@ -963,18 +958,20 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         ctx.restore()
     
     def _draw_explosion(self, ctx, progress):
-        """Draw big colorful explosion burst."""
-        num_particles = 20
-        max_radius = 100
+        """Draw big colorful explosion burst with expanding ring."""
+        num_particles = 24
+        max_radius = 160
         
-        # Draw bright flash ring at start
-        if progress < 0.3:
-            flash_alpha = (0.3 - progress) / 0.3
-            ctx.set_source_rgba(1.0, 1.0, 0.8, flash_alpha * 0.6)
-            ctx.arc(0, 0, 60 * (1 + progress), 0, 2 * math.pi)
-            ctx.fill()
+        # Draw bright expanding ring (stroke, not fill) - no gray disk
+        if progress < 0.4:
+            flash_alpha = (0.4 - progress) / 0.4
+            # Bright yellow/white ring
+            ctx.set_source_rgba(1.0, 1.0, 0.6, flash_alpha * 0.8)
+            ctx.set_line_width(8 * (1 - progress * 0.5))
+            ctx.arc(0, 0, 80 * (1 + progress * 2), 0, 2 * math.pi)
+            ctx.stroke()
         
-        # Draw colorful particles
+        # Draw colorful particles (larger, travel farther)
         colors = [
             (1.0, 0.3, 0.3),  # Red
             (1.0, 0.6, 0.0),  # Orange
@@ -985,15 +982,16 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         
         for i in range(num_particles):
             angle = (2 * math.pi * i) / num_particles + (progress * 0.5)
-            # Vary travel distance
-            travel = 0.7 + (i % 5) * 0.15
+            # Vary travel distance (100-160px range)
+            travel = 0.65 + (i % 7) * 0.08
             radius = max_radius * progress * travel
             x = radius * math.cos(angle)
             y = radius * math.sin(angle)
             
             # Particles fade out
             alpha = 1.0 - progress
-            size = 5 * (1.0 - progress * 0.5)
+            # Larger particles: 6-10px
+            size = 10 * (1.0 - progress * 0.4)
             
             # Cycle through colors
             color = colors[i % len(colors)]
@@ -1091,7 +1089,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mark_box.set_halign(Gtk.Align.END)
         self.mark_box.set_valign(Gtk.Align.END)
         self.mark_box.set_margin_end(16)
-        self.mark_box.set_margin_bottom(70)
+        self.mark_box.set_margin_bottom(100)
         self.mark_box.set_can_target(False)
         self.mark_box.append(self.hold_ring)
         self.mark_box.append(self.watermark)
