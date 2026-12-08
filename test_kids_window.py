@@ -1372,6 +1372,90 @@ def main_difficulty():
             pass
 
 
+def main_arcade():
+    """Test arcade mode with Letter Invaders."""
+    import tempfile
+    import shutil
+    
+    # Use temporary XDG_DATA_HOME
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-arcade-test")
+        app = Gtk.Application(application_id="kids.typing.arcade.test")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                
+                # Pick a theme first (spawns on first run)
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                
+                if win.mode != "home":
+                    raise RuntimeError(f"Should be on home after theme picker, got {win.mode}")
+                
+                # Navigate to arcade mode (mode 2)
+                win.selected_mode = 2
+                win._update_home_selection()
+                
+                # Activate arcade mode
+                press(win, Gdk.KEY_Return, 36)
+                release(win, Gdk.KEY_Return, 36)
+                
+                if win.mode != "arcade":
+                    raise RuntimeError(f"Should be in arcade mode, got {win.mode}")
+                
+                # Test window size - must fit 1280x800 screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on arcade"
+                    )
+                
+                # Type a letter to test game interaction
+                # Give the game a moment to spawn letters
+                import time
+                time.sleep(0.5)
+                
+                # Try typing a few letters
+                tap(win, letter_key("A"), 38)
+                tap(win, letter_key("E"), 26)
+                tap(win, letter_key("T"), 28)
+                
+                # Basic check that game is running (has a widget)
+                if not hasattr(win, "letter_invaders_widget"):
+                    raise RuntimeError("No letter_invaders_widget found")
+                
+                if win.letter_invaders_widget.game is None:
+                    raise RuntimeError("Game not initialized")
+                
+                failed["v"] = ""
+                print("ARCADE_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"ARCADE_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+        
+        app.connect("activate", activate)
+        app.run(["kids-typing-arcade"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1387,5 +1471,7 @@ if __name__ == "__main__":
         main_profiles()
     elif "--difficulty" in sys.argv:
         main_difficulty()
+    elif "--arcade" in sys.argv:
+        main_arcade()
     else:
         main()

@@ -49,6 +49,9 @@ jobs:
     - name: Run profile tests
       run: python3 test_kids_profiles.py
     
+    - name: Run arcade logic tests
+      run: python3 -m unittest test_kids_arcade -v
+    
     - name: Run word pictures tests
       timeout-minutes: 3
       run: xvfb-run -a python3 test_word_pictures.py
@@ -72,3 +75,7 @@ jobs:
     - name: Run window tests - difficulty
       timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --difficulty
+    
+    - name: Run window tests - arcade
+      timeout-minutes: 3
+      run: xvfb-run -a python3 test_kids_window.py --arcade

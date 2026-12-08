@@ -40,6 +40,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 import kids_voice
 import kids_profiles
+import kids_arcade
 from kids_mix import Speaker
 from kids_ring import paint_hold_ring
 
@@ -235,6 +236,7 @@ button.mode:focus {
 }
 .mode-key.infant-mode { background-color: #e5926a; }
 .mode-key.toddler-mode { background-color: #7eb6ea; }
+.mode-key.arcade-mode { background-color: #9b87f5; }
 .mode-face {
   border-radius: 36px 36px 28px 28px;
   margin-bottom: 16px;
@@ -242,6 +244,7 @@ button.mode:focus {
 }
 .mode-key.infant-mode .mode-face { background-color: #ffd8c2; }
 .mode-key.toddler-mode .mode-face { background-color: #d7ebff; }
+.mode-key.arcade-mode .mode-face { background-color: #e9e3ff; }
 button.mode label { color: #2c2416; }
 button.mode .mode-sub { color: #8a7260; }
 .mode-title { font-size: 52px; font-weight: 800; }
@@ -725,6 +728,148 @@ class HoldRing(Gtk.DrawingArea):
         ctx.restore()
 
 
+class LetterInvadersWidget(Gtk.DrawingArea):
+    """Letter Invaders game with Cairo rendering."""
+    
+    def __init__(self, difficulty="beginner"):
+        super().__init__()
+        self.game = kids_arcade.create_game(difficulty=difficulty)
+        self.last_update = GLib.get_monotonic_time()
+        self.timer_id = None
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        self.set_draw_func(self._draw)
+    
+    def start(self):
+        """Start the game loop."""
+        if self.timer_id is None:
+            # ~30fps
+            self.timer_id = GLib.timeout_add(33, self._on_timer)
+    
+    def stop(self):
+        """Stop the game loop."""
+        if self.timer_id is not None:
+            GLib.source_remove(self.timer_id)
+            self.timer_id = None
+    
+    def _on_timer(self):
+        """Update game state and redraw."""
+        now = GLib.get_monotonic_time()
+        dt = (now - self.last_update) / 1_000_000.0  # Convert to seconds
+        self.last_update = now
+        
+        kids_arcade.update_game(self.game, dt)
+        self.queue_draw()
+        return True  # Keep timer running
+    
+    def type_letter(self, char):
+        """Handle a typed letter."""
+        return kids_arcade.type_letter(self.game, char)
+    
+    def _draw(self, _area, ctx, width, height):
+        """Draw the game."""
+        if width <= 0 or height <= 0:
+            return
+        
+        # Background
+        ctx.set_source_rgb(0.996, 0.965, 0.918)  # #fff6ea
+        ctx.paint()
+        
+        # Leave bottom margin (7% of height)
+        playfield_height = height * 0.93
+        
+        # Draw radar sweep line from center
+        center_x = width / 2
+        center_y = playfield_height / 2
+        radar_length = min(width, playfield_height) * 0.4
+        
+        ctx.save()
+        ctx.set_source_rgba(0.42, 0.33, 0.25, 0.15)  # Subtle sweep
+        ctx.set_line_width(2)
+        ctx.move_to(center_x, center_y)
+        angle = self.game.radar_angle
+        end_x = center_x + radar_length * math.cos(angle)
+        end_y = center_y + radar_length * math.sin(angle)
+        ctx.line_to(end_x, end_y)
+        ctx.stroke()
+        ctx.restore()
+        
+        # Draw letters
+        for letter_state in kids_arcade.get_letters_state(self.game):
+            self._draw_letter(ctx, letter_state, width, playfield_height)
+        
+        # Draw score in corner
+        ctx.set_source_rgb(0.17, 0.14, 0.09)  # #2c2416
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(24)
+        score_text = f"⭐ {self.game.score}"
+        extents = ctx.text_extents(score_text)
+        ctx.move_to(width - extents.width - 20, 40)
+        ctx.show_text(score_text)
+    
+    def _draw_letter(self, ctx, letter_state, width, playfield_height):
+        """Draw a single letter."""
+        x = letter_state["x"] * width
+        y = letter_state["y"] * playfield_height
+        
+        ctx.save()
+        ctx.translate(x, y)
+        
+        # Apply scale and alpha
+        scale = letter_state["scale"]
+        alpha = letter_state["alpha"]
+        glow = letter_state["glow"]
+        
+        ctx.scale(scale, scale)
+        
+        # Draw letter
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(48)
+        
+        char = letter_state["char"]
+        extents = ctx.text_extents(char)
+        char_x = -extents.width / 2 - extents.x_bearing
+        char_y = -extents.height / 2 - extents.y_bearing
+        
+        # Draw glow if active
+        if glow > 0:
+            ctx.set_source_rgba(0.98, 0.72, 0.01, glow * 0.5)  # #fbb601
+            ctx.arc(0, 0, 40, 0, 2 * math.pi)
+            ctx.fill()
+        
+        # Draw explosion effect
+        if letter_state["exploding"]:
+            progress = letter_state["explosion_progress"]
+            self._draw_explosion(ctx, progress)
+        
+        # Draw the letter
+        ctx.set_source_rgba(0.17, 0.14, 0.09, alpha)  # #2c2416
+        ctx.move_to(char_x, char_y)
+        ctx.show_text(char)
+        
+        ctx.restore()
+    
+    def _draw_explosion(self, ctx, progress):
+        """Draw explosion particle burst."""
+        # Simple radial burst
+        num_particles = 8
+        max_radius = 60
+        
+        for i in range(num_particles):
+            angle = (2 * math.pi * i) / num_particles
+            radius = max_radius * progress
+            x = radius * math.cos(angle)
+            y = radius * math.sin(angle)
+            
+            # Particles fade out
+            alpha = 1.0 - progress
+            size = 4 * (1.0 - progress * 0.5)
+            
+            ctx.set_source_rgba(0.98, 0.72, 0.01, alpha)  # Orange particles
+            ctx.arc(x, y, size, 0, 2 * math.pi)
+            ctx.fill()
+
+
 class KidsWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Kids Keyboard")
@@ -773,7 +918,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.theme_cards = []
         self.profile_rows = []
         self.celebration_timer = 0
-        self.selected_mode = 1  # 0=infant, 1=toddler
+        self.selected_mode = 1  # 0=infant, 1=toddler, 2=arcade
         self.selected_difficulty = 0  # Index into DIFFICULTIES
         self.home_focus = "mode"  # "mode" or "difficulty"
         self.difficulty_tiles = []
@@ -789,6 +934,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._home_page(), "home")
         self.stack.add_named(self._infant_page(), "infant")
         self.stack.add_named(self._toddler_page(), "toddler")
+        self.stack.add_named(self._arcade_page(), "arcade")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
 
@@ -1114,6 +1260,15 @@ class KidsWindow(Gtk.ApplicationWindow):
         toddler_column.append(difficulty_strip)
         buttons.append(toddler_column)
         
+        # Arcade button
+        self.arcade_button_box = self._mode_button(
+            "Arcade",
+            "Letter Invaders",
+            "arcade-mode",
+            lambda *_args: self.show_arcade(),
+        )
+        buttons.append(self.arcade_button_box)
+        
         modes_container.append(buttons)
         
         page.append(AppMark(112))
@@ -1223,6 +1378,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.toddler_page_box.append(self.hint_key)
         self.toddler_page_box.append(self.celebration)
         return self.toddler_page_box
+    
+    def _arcade_page(self):
+        """Arcade page - for now just Letter Invaders game."""
+        # Create Letter Invaders widget
+        self.letter_invaders_widget = LetterInvadersWidget(difficulty="beginner")
+        return self.letter_invaders_widget
 
     def _settings_page(self):
         page = self._centered(18)
@@ -1331,6 +1492,30 @@ class KidsWindow(Gtk.ApplicationWindow):
         
         self.stack.set_visible_child_name("toddler")
         self._announce_word()
+    
+    def show_arcade(self):
+        """Show arcade mode - Letter Invaders game."""
+        self._cancel_advance()
+        self._stop_listening()
+        self._clear_loading_chrome()
+        self.mode = "arcade"
+        self.back.set_label("Modes")
+        self.back.set_visible(True)
+        
+        # Get difficulty from profile
+        difficulty_map = {
+            "beginner": "beginner",
+            "medium": "medium",
+            "advanced": "advanced",
+        }
+        difficulty = difficulty_map.get(self.active_profile.difficulty, "beginner")
+        
+        # Reset and start game
+        self.letter_invaders_widget.game = kids_arcade.create_game(difficulty=difficulty)
+        self.letter_invaders_widget.last_update = GLib.get_monotonic_time()
+        self.letter_invaders_widget.start()
+        
+        self.stack.set_visible_child_name("arcade")
 
     def _update_star_count(self):
         """Update the star count display."""
@@ -1837,8 +2022,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         if self.mode == "home":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if self.home_focus == "mode":
-                    # Switch between infant/toddler
-                    self.selected_mode = 1 - self.selected_mode
+                    # Switch between infant/toddler/arcade (3 modes)
+                    if keyval == Gdk.KEY_Left:
+                        self.selected_mode = (self.selected_mode - 1) % 3
+                    else:
+                        self.selected_mode = (self.selected_mode + 1) % 3
                     self._update_home_selection()
                 elif self.home_focus == "difficulty":
                     # Navigate difficulty tiles
@@ -1858,8 +2046,10 @@ class KidsWindow(Gtk.ApplicationWindow):
                 # Activate selected mode
                 if self.selected_mode == 0:
                     self.show_infant()
-                else:
+                elif self.selected_mode == 1:
                     self.show_toddler()
+                else:
+                    self.show_arcade()
                 return True
             return True
         
@@ -1916,6 +2106,12 @@ class KidsWindow(Gtk.ApplicationWindow):
             self._infant_type(ch)
         elif ch is not None and self.mode == "toddler" and not self.waiting_voice:
             self._toddler_type(ch)
+        elif ch is not None and self.mode == "arcade":
+            # Handle arcade mode typing (Letter Invaders)
+            if self.letter_invaders_widget.type_letter(ch):
+                # Play correct sound if available
+                if hasattr(self.speaker, 'correct_sound'):
+                    self.speaker.correct_sound()
         return True
 
     def on_key_released(self, _controller, _keyval, keycode, _state):

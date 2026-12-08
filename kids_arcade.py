@@ -1,0 +1,209 @@
+"""
+Arcade mode game logic for Kids Keyboard.
+
+Pure game state management, testable without GTK or display.
+"""
+import random
+import math
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+
+@dataclass
+class Letter:
+    """A falling letter."""
+    char: str  # Display character (cased)
+    x: float  # Horizontal position (0-1 normalized)
+    y: float  # Vertical position (0-1 normalized, 0=top)
+    velocity: float  # Fall speed per second
+    alpha: float = 1.0  # Fade alpha (1=visible, 0=transparent)
+    glow: float = 0.0  # Glow intensity (0-1)
+    scale: float = 1.0  # Scale multiplier
+    exploding: bool = False
+    explosion_timer: float = 0.0  # Seconds remaining in explosion
+    glow_timer: float = 0.0  # Seconds remaining in glow animation
+
+
+@dataclass
+class LetterInvadersState:
+    """Game state for Letter Invaders."""
+    letters: List[Letter] = field(default_factory=list)
+    score: int = 0
+    spawn_timer: float = 0.0  # Seconds until next spawn
+    spawn_interval: float = 2.0  # Seconds between spawns
+    radar_angle: float = 0.0  # Radians (0-2π)
+    radar_speed: float = 1.0  # Radians per second (one sweep ≈ 6s)
+    difficulty: str = "beginner"  # beginner, medium, advanced
+    rng: random.Random = field(default_factory=random.Random)
+    
+    # Constants
+    FALL_SPEED: float = 0.15  # Fraction of screen per second
+    FADE_SPEED: float = 2.0  # Alpha per second when fading out
+    EXPLOSION_DURATION: float = 0.3  # Seconds
+    GLOW_DURATION: float = 0.5  # Seconds
+    GLOW_MAX_SCALE: float = 1.3  # Peak scale during glow
+
+
+def create_game(difficulty: str = "beginner", seed: Optional[int] = None) -> LetterInvadersState:
+    """Create a new game state."""
+    rng = random.Random(seed) if seed is not None else random.Random()
+    return LetterInvadersState(
+        difficulty=difficulty,
+        rng=rng,
+    )
+
+
+def _random_letter(state: LetterInvadersState) -> str:
+    """Generate a random letter based on difficulty."""
+    base_char = chr(ord('A') + state.rng.randint(0, 25))
+    
+    if state.difficulty == "beginner":
+        return base_char  # Uppercase
+    elif state.difficulty == "medium":
+        return base_char.lower()
+    else:  # advanced - mixed case
+        return base_char if state.rng.random() < 0.5 else base_char.lower()
+
+
+def _spawn_letter(state: LetterInvadersState):
+    """Spawn a new falling letter."""
+    char = _random_letter(state)
+    x = state.rng.uniform(0.1, 0.9)  # Keep away from edges
+    letter = Letter(
+        char=char,
+        x=x,
+        y=0.0,
+        velocity=state.FALL_SPEED,
+    )
+    state.letters.append(letter)
+
+
+def update_game(state: LetterInvadersState, dt: float):
+    """Update game state by dt seconds."""
+    # Update radar sweep
+    state.radar_angle += state.radar_speed * dt
+    state.radar_angle %= (2 * math.pi)
+    
+    # Spawn new letters
+    state.spawn_timer -= dt
+    if state.spawn_timer <= 0:
+        _spawn_letter(state)
+        state.spawn_timer = state.spawn_interval
+    
+    # Update letters
+    letters_to_remove = []
+    for letter in state.letters:
+        if letter.exploding:
+            # Count down explosion
+            letter.explosion_timer -= dt
+            if letter.explosion_timer <= 0:
+                letters_to_remove.append(letter)
+            continue
+        
+        # Update glow
+        if letter.glow_timer > 0:
+            letter.glow_timer -= dt
+            # Ease in/out: scale up to peak at half time, then back down
+            progress = 1.0 - (letter.glow_timer / state.GLOW_DURATION)
+            if progress < 0.5:
+                # First half: scale up
+                letter.scale = 1.0 + (progress * 2.0) * (state.GLOW_MAX_SCALE - 1.0)
+            else:
+                # Second half: scale back down
+                letter.scale = state.GLOW_MAX_SCALE - ((progress - 0.5) * 2.0) * (state.GLOW_MAX_SCALE - 1.0)
+            letter.glow = max(0.0, letter.glow_timer / state.GLOW_DURATION)
+        else:
+            letter.glow = 0.0
+            letter.scale = 1.0
+        
+        # Fall
+        letter.y += letter.velocity * dt
+        
+        # Check if reached bottom
+        if letter.y >= 1.0:
+            # Fade out
+            letter.alpha -= state.FADE_SPEED * dt
+            if letter.alpha <= 0:
+                letters_to_remove.append(letter)
+    
+    # Remove finished letters
+    for letter in letters_to_remove:
+        state.letters.remove(letter)
+    
+    # Check for radar hits (sweep passes over letters)
+    _check_radar_hits(state)
+
+
+def _check_radar_hits(state: LetterInvadersState):
+    """Check if radar sweep hits any letters and trigger glow."""
+    # Radar sweep is a rotating line from center
+    # We check if the line recently passed through any letter's position
+    
+    for letter in state.letters:
+        if letter.exploding or letter.glow_timer > 0:
+            continue
+        
+        # Calculate angle to letter from center
+        dx = letter.x - 0.5
+        dy = letter.y - 0.5
+        letter_angle = math.atan2(dy, dx)
+        if letter_angle < 0:
+            letter_angle += 2 * math.pi
+        
+        # Check if radar line just passed this angle (within a small window)
+        angle_diff = abs(letter_angle - state.radar_angle)
+        if angle_diff > math.pi:
+            angle_diff = 2 * math.pi - angle_diff
+        
+        # Trigger glow if sweep line is within ~10 degrees
+        if angle_diff < math.radians(10):
+            letter.glow_timer = state.GLOW_DURATION
+            letter.glow = 1.0
+
+
+def type_letter(state: LetterInvadersState, char: str) -> bool:
+    """
+    Type a letter. Explodes the lowest matching letter.
+    Returns True if a letter was hit.
+    """
+    # Case-insensitive matching
+    char_upper = char.upper()
+    
+    # Find all matching letters (not exploding)
+    matches = [
+        letter for letter in state.letters
+        if not letter.exploding and letter.char.upper() == char_upper
+    ]
+    
+    if not matches:
+        return False
+    
+    # Find lowest (highest y value)
+    target = max(matches, key=lambda l: l.y)
+    
+    # Explode it
+    target.exploding = True
+    target.explosion_timer = state.EXPLOSION_DURATION
+    
+    # Increment score
+    state.score += 1
+    
+    return True
+
+
+def get_letters_state(state: LetterInvadersState) -> List[dict]:
+    """Get current letter states for rendering."""
+    return [
+        {
+            "char": letter.char,
+            "x": letter.x,
+            "y": letter.y,
+            "alpha": letter.alpha,
+            "glow": letter.glow,
+            "scale": letter.scale,
+            "exploding": letter.exploding,
+            "explosion_progress": 1.0 - (letter.explosion_timer / state.EXPLOSION_DURATION)
+                                 if letter.exploding else 0.0,
+        }
+        for letter in state.letters
+    ]
