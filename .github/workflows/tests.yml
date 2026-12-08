@@ -49,6 +49,10 @@ jobs:
     - name: Run profile tests
       run: python3 test_kids_profiles.py
     
+    - name: Run word pictures tests
+      timeout-minutes: 3
+      run: xvfb-run -a python3 test_word_pictures.py
+    
     - name: Run window tests - toddler
       timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --toddler
@@ -60,3 +64,7 @@ jobs:
     - name: Run window tests - focus (regression test)
       timeout-minutes: 3
       run: xvfb-run -a python3 test_kids_window.py --focus
+    
+    - name: Run window tests - profiles
+      timeout-minutes: 3
+      run: xvfb-run -a python3 test_kids_window.py --profiles

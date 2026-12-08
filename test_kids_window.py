@@ -20,6 +20,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from kids_typing import KidsWindow, WATERMARK, word_picture_path
 from kids_logic import WORDS
+import kids_profiles
 
 
 class FakeSpeaker:
@@ -546,6 +547,9 @@ def main_loading():
                     win.stack.set_visible_child_name("loading")
                     win.add_css_class("loading")
                     win._letters_ready()
+                    # First run shows theme picker, pick a theme to get to home
+                    if win.mode == "theme_picker":
+                        tap(win, Gdk.KEY_space, 65)
                     if win.mode != "home" or win.stack.get_visible_child_name() != "home":
                         raise RuntimeError("letters ready did not open home")
                     if win.has_css_class("loading") or win._loading_pulse:
@@ -1013,6 +1017,168 @@ def main_focus():
         raise SystemExit(1)
 
 
+def main_profiles():
+    """Test profiles: picker on first run, theme persistence, create/rename/switch, stars."""
+    import tempfile
+    import shutil
+    
+    # Use temporary XDG_DATA_HOME
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-test-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-profiles-test")
+        app = Gtk.Application(application_id="kids.typing.profiles.test")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                # Test 1: First run shows theme picker
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                
+                # Simulate letters ready - should go to picker, not home
+                win._letters_ready()
+                
+                if win.mode != "theme_picker":
+                    raise RuntimeError(f"First run should show theme picker, got {win.mode}")
+                
+                # Test window size - must fit 1280x800 screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on theme picker"
+                    )
+                
+                if win.selected_theme_index != 0:
+                    raise RuntimeError(f"Initial selection should be 0, got {win.selected_theme_index}")
+                
+                # Test 2: Navigate picker with arrow keys
+                press(win, Gdk.KEY_Right, 114)
+                if win.selected_theme_index != 1:
+                    raise RuntimeError(f"Right arrow should move to 1, got {win.selected_theme_index}")
+                release(win, Gdk.KEY_Right, 114)
+                
+                # Test 3: Navigate with letter key
+                tap(win, letter_key("a"), 38)
+                if win.selected_theme_index != 2:
+                    raise RuntimeError(f"Letter should move to 2, got {win.selected_theme_index}")
+                
+                # Test 4: Pick theme with Space
+                tap(win, Gdk.KEY_space, 65)
+                if win.mode != "home":
+                    raise RuntimeError(f"Should go to home after picking, got {win.mode}")
+                
+                # Reload profiles to verify persistence
+                profiles, active_idx = kids_profiles.load_profiles()
+                profile = kids_profiles.get_active_profile(profiles, active_idx)
+                if profile.theme != "90s":
+                    raise RuntimeError(f"Theme should persist as 90s, got {profile.theme}")
+                
+                # Test 5: Settings profile management
+                win.show_settings()
+                if win.mode != "settings":
+                    raise RuntimeError(f"Should be in settings, got {win.mode}")
+                
+                # Test window size on settings screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on settings"
+                    )
+                
+                initial_count = len(win.profiles)
+                
+                # Create new profile
+                new_idx = kids_profiles.create_profile(win.profiles, "Test Child")
+                win.active_profile_index = new_idx
+                win.active_profile = kids_profiles.get_active_profile(win.profiles, new_idx)
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                
+                if len(win.profiles) != initial_count + 1:
+                    raise RuntimeError(f"Should have {initial_count + 1} profiles, got {len(win.profiles)}")
+                
+                # Rename profile
+                kids_profiles.rename_profile(win.profiles, new_idx, "Renamed Child")
+                if win.profiles[new_idx].name != "Renamed Child":
+                    raise RuntimeError(f"Profile should be renamed, got {win.profiles[new_idx].name}")
+                
+                # Switch profile
+                win._switch_profile(0)
+                if win.active_profile_index != 0:
+                    raise RuntimeError(f"Should switch to profile 0, got {win.active_profile_index}")
+                
+                # Delete the new profile
+                win._delete_profile(new_idx)
+                if len(win.profiles) != initial_count:
+                    raise RuntimeError(f"Should be back to {initial_count} profiles, got {len(win.profiles)}")
+                
+                # Test 6: Stars incrementing
+                win.show_toddler()
+                win.speaker.finish()  # Finish word announcement
+                
+                initial_stars = win.active_profile.completed_words
+                
+                # Complete a word
+                word = win.lesson.word
+                for ch in word:
+                    tap(win, letter_key(ch), 300 + ord(ch))
+                
+                if win.active_profile.completed_words != initial_stars + 1:
+                    raise RuntimeError(
+                        f"Stars should increment to {initial_stars + 1}, got {win.active_profile.completed_words}"
+                    )
+                
+                # Verify star count updates
+                expected_text = f"⭐ {win.active_profile.completed_words}"
+                if win.star_count.get_text() != expected_text:
+                    raise RuntimeError(f"Star count should show '{expected_text}', got '{win.star_count.get_text()}'")
+                
+                # Test 7: Celebration at milestone
+                # Set to 9 completed, then complete one more
+                win.active_profile.completed_words = 9
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                win._update_star_count()
+                
+                win._advance_word()
+                win.speaker.finish()
+                word = win.lesson.word
+                for ch in word:
+                    tap(win, letter_key(ch), 300 + ord(ch))
+                
+                if win.active_profile.completed_words != 10:
+                    raise RuntimeError(f"Should have 10 stars, got {win.active_profile.completed_words}")
+                
+                # Celebration should be visible
+                if not win.celebration.get_visible():
+                    raise RuntimeError("Celebration should be visible at milestone")
+                
+                failed["v"] = ""
+                print("PROFILES_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"PROFILES_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+        
+        app.connect("activate", activate)
+        app.run(["kids-typing-profiles"])
+        
+        if failed["v"] is None or failed["v"]:
+            raise SystemExit(1)
+    
+    finally:
+        # Clean up temp directory
+        try:
+            shutil.rmtree(temp_dir)
+        except:
+            pass
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1024,5 +1190,7 @@ if __name__ == "__main__":
         main_toddler()
     elif "--focus" in sys.argv:
         main_focus()
+    elif "--profiles" in sys.argv:
+        main_profiles()
     else:
         main()
