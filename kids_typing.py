@@ -61,7 +61,7 @@ ADVANCE_MS = 1600
 HINT_MS = 1000
 HINT_WIDTH = 720
 HINT_HEIGHT = 248
-PICTURE_SIZE = 280
+PICTURE_SIZE = 238  # 85% of original 280
 # A MacBook-shaped keyboard. Each row is 15 key-units wide.
 # A one-character letter or digit is drawn. Every other key is only a shape.
 HINT_BOARD = (
@@ -1154,6 +1154,8 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _infant_page(self):
         page = self._centered(18)
+        # Add bottom margin (about 7% of typical fullscreen height)
+        page.set_margin_bottom(60)
         self.giant_key = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.giant_key.add_css_class("giant-key")
         self.giant_key.set_halign(Gtk.Align.CENTER)
@@ -1180,6 +1182,8 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _toddler_page(self):
         page = self._centered(18)
+        # Add bottom margin (about 7% of typical fullscreen height)
+        page.set_margin_bottom(60)
         
         # Star count at top
         self.star_count = Gtk.Label(label="⭐ 0")
