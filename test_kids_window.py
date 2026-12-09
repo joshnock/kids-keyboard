@@ -638,7 +638,10 @@ def _check_hint_paint(hint, letter):
     boxes = hint_key_boxes(width, height)
     keys = hint_keys(width, height)
     labeled = {legend for legend, *_rest in keys if legend}
-    if set("abcdefghijklmnopqrstuvwxyz0123456789") - labeled:
+    if any(legend.isalpha() and legend != legend.upper() for legend in labeled):
+        raise RuntimeError("a letter key was not uppercase")
+    folded = {legend.lower() for legend in labeled}
+    if set("abcdefghijklmnopqrstuvwxyz0123456789") - folded:
         raise RuntimeError("the hint is missing a letter or number")
     if any(legend in labeled for legend in "-[];',./`"):
         raise RuntimeError("a punctuation key was labeled")
@@ -659,8 +662,8 @@ def _check_hint_paint(hint, letter):
         x, y, _w, _h = box
         return sample(x + 8, y + 14)
 
-    target = sample_box(boxes[letter])
-    other = "q" if letter != "q" else "m"
+    target = sample_box(boxes[letter.upper()])
+    other = "Q" if letter.upper() != "Q" else "M"
     ghost = sample_box(boxes[other])
     number = sample_box(boxes["5"])
     if target[0] < 180 or target[1] > 140 or target[3] < 200:
@@ -1586,6 +1589,93 @@ def main_arcade_screenshots():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+
+def main_hint_keyboard():
+    """Capture hint keyboard screenshot."""
+    import tempfile
+    import shutil
+    
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-hint-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-hint")
+        app = Gtk.Application(application_id="kids.typing.hint")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                win.present()
+                
+                def later(delay, fn):
+                    def wrapper():
+                        try:
+                            fn()
+                        except Exception as e:
+                            print(f"Error in phase: {e}", flush=True)
+                            traceback.print_exc()
+                            failed["v"] = e
+                            app.quit()
+                        return False
+                    GLib.timeout_add(delay, wrapper)
+                
+                # Pick theme if needed
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                
+                def phase_start_toddler():
+                    # Navigate to toddler mode
+                    win.selected_mode = 1
+                    win._update_home_selection()
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    later(300, phase_wait_word)
+                
+                def phase_wait_word():
+                    # Wait for word to be ready
+                    win.speaker.finish()
+                    later(100, phase_show_hint)
+                
+                def phase_show_hint():
+                    # Press and hold space to show hint
+                    press(win, Gdk.KEY_space, 65)
+                    later(1200, phase_capture)
+                
+                def phase_capture():
+                    # Capture screenshot
+                    shoot(win, "hint-keyboard")
+                    src = "/tmp/kids-typing-hint-keyboard.png"
+                    dst = "/opt/cursor/artifacts/hint-keyboard.png"
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                        print(f"Captured {dst}", flush=True)
+                    
+                    # Release space
+                    release(win, Gdk.KEY_space, 65)
+                    app.quit()
+                
+                later(100, phase_start_toddler)
+                
+            except Exception as exc:
+                failed["v"] = exc
+                traceback.print_exc()
+                app.quit()
+        
+        app.connect("activate", activate)
+        app.run([])
+        
+        if failed["v"] is not None:
+            raise failed["v"]
+    
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1605,5 +1695,7 @@ if __name__ == "__main__":
         main_arcade()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
+    elif "--hint-keyboard" in sys.argv:
+        main_hint_keyboard()
     else:
         main()

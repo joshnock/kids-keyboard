@@ -596,7 +596,7 @@ def _round_rect(ctx, x, y, width, height, radius):
 def _hint_legend(symbol):
     """Letters and digits are labeled. Every other laptop key stays blank."""
     if len(symbol) == 1 and symbol.isalnum():
-        return symbol.lower()
+        return symbol.upper()
     return ""
 
 
@@ -631,7 +631,7 @@ def paint_hint_keyboard(ctx, width, height, target):
     target = (target or "").lower()
     ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     for legend, x, y, key_w, key_h in hint_keys(width, height):
-        _paint_hint_key(ctx, x, y, key_w, key_h, legend, bool(legend) and legend == target)
+        _paint_hint_key(ctx, x, y, key_w, key_h, legend, bool(legend) and legend.lower() == target)
 
 
 def _paint_hint_key(ctx, x, y, width, height, letter, target):
@@ -2490,8 +2490,9 @@ class KidsWindow(Gtk.ApplicationWindow):
             or lesson.pos >= len(lesson.word)
         ):
             return ""
-        letter = lesson.word[lesson.pos].lower()
-        if letter not in hint_key_boxes(HINT_WIDTH, HINT_HEIGHT):
+        letter = lesson.word[lesson.pos]
+        boxes = {key.lower() for key in hint_key_boxes(HINT_WIDTH, HINT_HEIGHT)}
+        if letter.lower() not in boxes:
             return ""
         return letter
 
