@@ -1372,6 +1372,220 @@ def main_difficulty():
             pass
 
 
+def main_arcade():
+    """Test arcade mode with Letter Invaders."""
+    import tempfile
+    import shutil
+    
+    # Use temporary XDG_DATA_HOME
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-arcade-test")
+        app = Gtk.Application(application_id="kids.typing.arcade.test")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                
+                # Pick a theme first (spawns on first run)
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                
+                if win.mode != "home":
+                    raise RuntimeError(f"Should be on home after theme picker, got {win.mode}")
+                
+                # Test window size on Modes screen - must fit 1280x800 and 1024x600
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280:
+                    raise RuntimeError(f"Window width {win_width} exceeds 1280 on Modes screen")
+                if win_height > 800:
+                    raise RuntimeError(f"Window height {win_height} exceeds 800 on Modes screen")
+                
+                # Navigate to arcade mode (mode 2)
+                win.selected_mode = 2
+                win._update_home_selection()
+                
+                # Activate arcade mode (should show game list)
+                press(win, Gdk.KEY_Return, 36)
+                release(win, Gdk.KEY_Return, 36)
+                
+                if win.mode != "arcade_list":
+                    raise RuntimeError(f"Should be in arcade_list mode, got {win.mode}")
+                
+                # Test window size - must fit 1280x800 screen
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280 or win_height > 800:
+                    raise RuntimeError(
+                        f"Window {win_width}x{win_height} exceeds 1280x800 screen on arcade list"
+                    )
+                
+                # Press Enter to start Letter Invaders
+                import time
+                time.sleep(0.3)
+                press(win, Gdk.KEY_Return, 36)
+                release(win, Gdk.KEY_Return, 36)
+                time.sleep(0.3)
+                
+                if win.mode != "letter_invaders":
+                    raise RuntimeError(f"Should be in letter_invaders mode, got {win.mode}")
+                
+                # Test window size on game screen - must still fit 1280x800
+                win_width = win.get_width()
+                win_height = win.get_height()
+                if win_width > 1280:
+                    raise RuntimeError(f"Window width {win_width} exceeds 1280 on game screen")
+                if win_height > 800:
+                    raise RuntimeError(f"Window height {win_height} exceeds 800 on game screen")
+                
+                # Basic check that game is running (has a widget)
+                if not hasattr(win, "letter_invaders_widget"):
+                    raise RuntimeError("No letter_invaders_widget found")
+                
+                # Give the game a moment to spawn letters
+                time.sleep(0.5)
+                
+                # Try typing a few letters
+                tap(win, letter_key("A"), 38)
+                tap(win, letter_key("E"), 26)
+                tap(win, letter_key("T"), 28)
+                
+                # Test Escape returns to arcade list
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                time.sleep(0.2)
+                
+                if win.mode != "arcade_list":
+                    raise RuntimeError(f"Escape should return to arcade_list, got {win.mode}")
+                
+                if win.letter_invaders_widget.game is None:
+                    raise RuntimeError("Game not initialized")
+                
+                failed["v"] = ""
+                print("ARCADE_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"ARCADE_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+        
+        app.connect("activate", activate)
+        app.run(["kids-typing-arcade"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_arcade_screenshots():
+    """Capture arcade screenshots at exactly 1280x800."""
+    import tempfile
+    import shutil
+    
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-shots-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    
+    try:
+        GLib.set_prgname("kids-typing-arcade-shots")
+        app = Gtk.Application(application_id="kids.typing.arcade.shots")
+        failed = {"v": None}
+        
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                win.present()
+                
+                def later(delay, fn):
+                    def wrapper():
+                        try:
+                            fn()
+                        except Exception as e:
+                            print(f"Error in phase: {e}", flush=True)
+                            traceback.print_exc()
+                            failed["v"] = e
+                            app.quit()
+                        return False
+                    GLib.timeout_add(delay, wrapper)
+                
+                # Pick theme
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                
+                def phase_navigate():
+                    # Navigate to arcade
+                    win.selected_mode = 2
+                    win._update_home_selection()
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    later(300, phase_start_game)
+                
+                def phase_start_game():
+                    press(win, Gdk.KEY_Return, 36)
+                    release(win, Gdk.KEY_Return, 36)
+                    later(1000, phase_glow)
+                
+                def phase_glow():
+                    # Capture glow screenshot
+                    shoot(win, "arcade-glow")
+                    src = "/tmp/kids-typing-arcade-glow.png"
+                    dst = "/opt/cursor/artifacts/arcade-glow.png"
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                        print(f"Captured {dst}", flush=True)
+                    later(50, phase_explode)
+                
+                def phase_explode():
+                    # Type a letter to trigger explosion
+                    if win.letter_invaders_widget and win.letter_invaders_widget.game.letters:
+                        letter = win.letter_invaders_widget.game.letters[0]
+                        keyval = Gdk.keyval_from_name(letter.char.lower())
+                        press(win, keyval, 24)
+                        release(win, keyval, 24)
+                    later(100, phase_capture_explode)
+                
+                def phase_capture_explode():
+                    shoot(win, "arcade-explode")
+                    src = "/tmp/kids-typing-arcade-explode.png"
+                    dst = "/opt/cursor/artifacts/arcade-explode.png"
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy2(src, dst)
+                        print(f"Captured {dst}", flush=True)
+                    app.quit()
+                
+                later(100, phase_navigate)
+                
+            except Exception as exc:
+                failed["v"] = exc
+                traceback.print_exc()
+                app.quit()
+        
+        app.connect("activate", activate)
+        app.run([])
+        
+        if failed["v"] is not None:
+            raise failed["v"]
+    
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
@@ -1387,5 +1601,9 @@ if __name__ == "__main__":
         main_profiles()
     elif "--difficulty" in sys.argv:
         main_difficulty()
+    elif "--arcade" in sys.argv:
+        main_arcade()
+    elif "--arcade-screenshots" in sys.argv:
+        main_arcade_screenshots()
     else:
         main()
