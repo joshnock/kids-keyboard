@@ -41,7 +41,7 @@ from gi.repository import Gdk, GLib, Gtk
 import kids_voice
 import kids_profiles
 import kids_arcade
-from kids_mix import Speaker
+from kids_mix import Speaker, pcm_from_media
 from kids_ring import paint_hold_ring
 
 from kids_logic import (
@@ -355,7 +355,17 @@ button.back label { color: #2c2416; }
   min-height: 126px;
 }
 .letter-key.current .key-face { background-color: #f05a28; }
-.letter-key.done .key-face { background-color: #1f8a4c; }
+.letter-key.done .key-face {
+  background-color: #1f8a4c;
+  border-radius: 24px 24px 32px 32px;
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+.letter-key.done.disabled .key-face {
+  border-radius: 32px 32px 24px 24px;
+  margin-top: 0;
+  margin-bottom: 14px;
+}
 .letter-key.todo .key-face { background-color: #ffffff; }
 .letter-key.disabled .key-face,
 .letter-key.current.disabled .key-face,
@@ -1769,6 +1779,25 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_visible(True)
         self.stack.set_visible_child_name("arcade")
     
+    def _play_arcade_sound(self, name):
+        """Play one Letter Invaders cue. Silence and a missing mix do nothing."""
+        if not name or name == "silence":
+            return
+        mix = getattr(getattr(self, "speaker", None), "mix", None)
+        if mix is None or not hasattr(mix, "play"):
+            return
+        clips = getattr(self, "_arcade_clips", None)
+        if clips is None:
+            clips = {}
+            self._arcade_clips = clips
+        pcm = clips.get(name)
+        if pcm is None:
+            path = os.path.join(APP_DIR, "assets", "arcade", "sounds", f"{name}.wav")
+            pcm = pcm_from_media(path) if os.path.isfile(path) else b""
+            clips[name] = pcm
+        if pcm:
+            mix.play(pcm)
+
     def show_letter_invaders(self):
         """Start Letter Invaders game."""
         self._cancel_advance()
@@ -2396,11 +2425,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         elif ch is not None and self.mode == "toddler" and not self.waiting_voice:
             self._toddler_type(ch)
         elif ch is not None and self.mode == "letter_invaders":
-            # Handle Letter Invaders game typing
+            game = self.letter_invaders_widget.game
             if self.letter_invaders_widget.type_letter(ch):
-                # Play correct sound if available
-                if hasattr(self.speaker, 'correct_sound'):
-                    self.speaker.correct_sound()
+                self._play_arcade_sound(kids_arcade.hit_sound(game))
+            else:
+                self._play_arcade_sound(kids_arcade.miss_sound(game))
         
         return True
 
