@@ -1,10 +1,16 @@
 """Tests for arcade game logic."""
 import unittest
 import math
+from pathlib import Path
+
 from kids_arcade import (
+    HIT_SOUNDS,
+    MISS_SOUNDS,
     create_game,
     update_game,
     type_letter,
+    hit_sound,
+    miss_sound,
     get_letters_state,
 )
 
@@ -217,6 +223,71 @@ class TestLetterInvaders(unittest.TestCase):
             update_game(game, 0.1)
         
         self.assertGreater(len(game.letters), 0)
+
+    def test_letters_start_very_slow(self):
+        """Letters barely move until the player types a correct one."""
+        game = create_game(difficulty="beginner", seed=42)
+        game.spawn_timer = 999.0
+        from kids_arcade import Letter
+        letter = Letter(char="A", x=0.5, y=0.1, velocity=game.fall_speed)
+        game.letters = [letter]
+        update_game(game, 1.0)
+        self.assertLess(letter.y - 0.1, 0.04)
+        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+
+    def test_correct_letter_speeds_the_fall(self):
+        """Each correct letter speeds every letter still in the air."""
+        game = create_game(difficulty="beginner", seed=42)
+        game.spawn_timer = 999.0
+        from kids_arcade import Letter
+        high = Letter(char="A", x=0.3, y=0.2, velocity=game.fall_speed)
+        low = Letter(char="B", x=0.7, y=0.4, velocity=game.fall_speed)
+        game.letters = [high, low]
+        update_game(game, 1.0)
+        before = high.y - 0.2
+        type_letter(game, "B")
+        y_at_hit = high.y
+        update_game(game, 1.0)
+        self.assertGreater(game.fall_speed, game.FALL_SPEED)
+        self.assertGreater(high.y - y_at_hit, before * 2)
+
+    def test_wrong_letter_does_not_speed_the_fall(self):
+        game = create_game(difficulty="beginner", seed=42)
+        game.spawn_timer = 999.0
+        from kids_arcade import Letter
+        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
+        self.assertFalse(type_letter(game, "Z"))
+        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+
+    def test_letters_ease_off_near_the_ground(self):
+        """A letter close to the ground moves a little slower than one up high."""
+        game = create_game(difficulty="beginner", seed=42)
+        game.spawn_timer = 999.0
+        game.fall_speed = 0.2
+        from kids_arcade import Letter
+        high = Letter(char="A", x=0.3, y=0.2, velocity=0.2)
+        low = Letter(char="B", x=0.7, y=0.85, velocity=0.2)
+        game.letters = [high, low]
+        update_game(game, 0.2)
+        self.assertGreater(high.y - 0.2, low.y - 0.85)
+
+    def test_hit_and_miss_sounds(self):
+        """A hit is a laser blast. A miss includes silence so it stays rare."""
+        game = create_game(difficulty="beginner", seed=42)
+        hits = {hit_sound(game) for _ in range(40)}
+        misses = {miss_sound(game) for _ in range(80)}
+        self.assertEqual(hits, set(HIT_SOUNDS))
+        self.assertEqual(misses, set(MISS_SOUNDS))
+        self.assertIn("silence", misses)
+        self.assertIn("houston", misses)
+
+    def test_arcade_sound_files_exist(self):
+        root = Path(__file__).resolve().parent / "assets" / "arcade" / "sounds"
+        names = list(HIT_SOUNDS) + [name for name in MISS_SOUNDS if name != "silence"]
+        for name in names:
+            path = root / f"{name}.wav"
+            self.assertTrue(path.is_file(), name)
+            self.assertGreater(path.stat().st_size, 1000, name)
     
     def test_get_letters_state(self):
         """Test getting letter states for rendering."""

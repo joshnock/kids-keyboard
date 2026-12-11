@@ -6,7 +6,7 @@ Pure game state management, testable without GTK or display.
 import random
 import math
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import ClassVar, List, Optional
 
 
 @dataclass
@@ -36,9 +36,15 @@ class LetterInvadersState:
     radar_speed: float = 1.0  # Radians per second
     difficulty: str = "beginner"  # beginner, medium, advanced
     rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
     
-    # Constants
-    FALL_SPEED: float = 0.15  # Fraction of screen per second
+    # Constants. Fall speed starts very slow and rises only when a letter is typed.
+    FALL_SPEED: ClassVar[float] = 0.025  # Fraction of screen per second at the start
+    SPEED_PER_HIT: ClassVar[float] = 0.04
+    MAX_FALL_SPEED: ClassVar[float] = 0.42
+    SLOW_FROM: ClassVar[float] = 0.68  # Ease off once a letter is this far down
+    GROUND_SPEED: ClassVar[float] = 0.7  # Share of the current speed left at the ground
+    fall_speed: float = 0.025
     FADE_SPEED: float = 2.0  # Alpha per second when fading out
     EXPLOSION_DURATION: float = 0.6  # Seconds (big, obvious burst)
     GLOW_DURATION: float = 0.5  # Seconds
@@ -46,12 +52,19 @@ class LetterInvadersState:
     RADAR_STATION_Y: float = 0.93  # Station at bottom, just above margin
 
 
+# A hit is always a laser blast. A miss is one of these, including silence.
+HIT_SOUNDS = ("laser_blast", "pew_boom")
+MISS_SOUNDS = ("ricochet", "laser_pistol", "houston", "silence")
+
+
 def create_game(difficulty: str = "beginner", seed: Optional[int] = None) -> LetterInvadersState:
     """Create a new game state."""
     rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
     return LetterInvadersState(
         difficulty=difficulty,
         rng=rng,
+        sound_rng=sound_rng,
     )
 
 
@@ -75,7 +88,7 @@ def _spawn_letter(state: LetterInvadersState):
         char=char,
         x=x,
         y=0.0,
-        velocity=state.FALL_SPEED,
+        velocity=state.fall_speed,
     )
     state.letters.append(letter)
 
@@ -132,7 +145,8 @@ def update_game(state: LetterInvadersState, dt: float):
             if letter.alpha <= 0:
                 letters_to_remove.append(letter)
         else:
-            # Only fall if not fading
+            # Speed follows correct guesses, then eases off near the ground.
+            letter.velocity = _descent_speed(state, letter.y)
             letter.y += letter.velocity * dt
     
     # Remove finished letters
@@ -141,6 +155,16 @@ def update_game(state: LetterInvadersState, dt: float):
     
     # Check for radar hits (sweep passes over letters)
     _check_radar_hits(state)
+
+
+def _descent_speed(state: LetterInvadersState, y: float) -> float:
+    """Current fall speed. Letters ease off a little as they near the ground."""
+    speed = state.fall_speed
+    span = state.RADAR_STATION_Y - state.SLOW_FROM
+    if y <= state.SLOW_FROM or span <= 0:
+        return speed
+    along = min(1.0, (y - state.SLOW_FROM) / span)
+    return speed * (1.0 - along * (1.0 - state.GROUND_SPEED))
 
 
 def _check_radar_hits(state: LetterInvadersState):
@@ -173,6 +197,16 @@ def _check_radar_hits(state: LetterInvadersState):
             letter.glow = 1.0
 
 
+def hit_sound(state: LetterInvadersState) -> str:
+    """A silly 80s laser or explosion for a correct letter."""
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def miss_sound(state: LetterInvadersState) -> str:
+    """A ricochet, a pistol, the Houston line, or nothing."""
+    return state.sound_rng.choice(MISS_SOUNDS)
+
+
 def type_letter(state: LetterInvadersState, char: str) -> bool:
     """
     Type a letter. Explodes the lowest matching letter.
@@ -197,8 +231,9 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
     target.exploding = True
     target.explosion_timer = state.EXPLOSION_DURATION
     
-    # Increment score
+    # A correct letter is the only thing that speeds the fall.
     state.score += 1
+    state.fall_speed = min(state.MAX_FALL_SPEED, state.fall_speed + state.SPEED_PER_HIT)
     
     return True
 
