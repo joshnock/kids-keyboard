@@ -243,13 +243,33 @@ class TestLetterInvaders(unittest.TestCase):
         high = Letter(char="A", x=0.3, y=0.2, velocity=game.fall_speed)
         low = Letter(char="B", x=0.7, y=0.4, velocity=game.fall_speed)
         game.letters = [high, low]
-        update_game(game, 1.0)
+        update_game(game, 0.05)
         before = high.y - 0.2
         type_letter(game, "B")
+        self.assertAlmostEqual(game.fall_speed, game.FALL_SPEED + game.SPEED_PER_HIT)
         y_at_hit = high.y
-        update_game(game, 1.0)
-        self.assertGreater(game.fall_speed, game.FALL_SPEED)
-        self.assertGreater(high.y - y_at_hit, before * 2)
+        update_game(game, 0.05)
+        self.assertGreater(high.y - y_at_hit, before * 1.5)
+
+    def test_fall_speed_eases_back_a_little_faster_than_it_rises(self):
+        """A quiet second undoes more than one correct letter added."""
+        game = create_game(difficulty="beginner", seed=42)
+        game.spawn_timer = 999.0
+        from kids_arcade import Letter
+        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
+        self.assertGreater(game.SLOW_PER_SECOND, game.SPEED_PER_HIT)
+        for _ in range(4):
+            game.letters.append(Letter(char="A", x=0.5, y=0.3, velocity=game.fall_speed))
+            type_letter(game, "A")
+        raised = game.fall_speed
+        update_game(game, 0.5)
+        self.assertAlmostEqual(
+            raised - game.fall_speed,
+            game.SLOW_PER_SECOND * 0.5,
+        )
+        self.assertLess(game.fall_speed, raised - game.SPEED_PER_HIT * 0.5)
+        update_game(game, 8.0)
+        self.assertEqual(game.fall_speed, game.FALL_SPEED)
 
     def test_wrong_letter_does_not_speed_the_fall(self):
         game = create_game(difficulty="beginner", seed=42)

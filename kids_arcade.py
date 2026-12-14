@@ -41,6 +41,8 @@ class LetterInvadersState:
     # Constants. Fall speed starts very slow and rises only when a letter is typed.
     FALL_SPEED: ClassVar[float] = 0.025  # Fraction of screen per second at the start
     SPEED_PER_HIT: ClassVar[float] = 0.04
+    # One second of play undoes a little more than one correct letter adds.
+    SLOW_PER_SECOND: ClassVar[float] = 0.05
     MAX_FALL_SPEED: ClassVar[float] = 0.42
     SLOW_FROM: ClassVar[float] = 0.68  # Ease off once a letter is this far down
     GROUND_SPEED: ClassVar[float] = 0.7  # Share of the current speed left at the ground
@@ -93,8 +95,19 @@ def _spawn_letter(state: LetterInvadersState):
     state.letters.append(letter)
 
 
+def _ease_fall_speed(state: LetterInvadersState, dt: float):
+    """Bring the pace back toward the slow start, a little faster than hits raise it."""
+    if dt <= 0:
+        return
+    state.fall_speed = max(
+        state.FALL_SPEED,
+        state.fall_speed - state.SLOW_PER_SECOND * dt,
+    )
+
+
 def update_game(state: LetterInvadersState, dt: float):
     """Update game state by dt seconds."""
+    _ease_fall_speed(state, dt)
     # Update radar sweep (oscillates between -π/2 and π/2)
     state.radar_angle += state.radar_speed * dt * state.radar_direction
     
