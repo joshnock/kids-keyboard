@@ -27,6 +27,7 @@ import math
 import os
 import random
 import sys
+import threading
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 if APP_DIR not in sys.path:
@@ -1202,6 +1203,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.connect("unmap", self._on_unmap)
         self.connect("notify::is-active", self._on_active)
         self.connect("close-request", self.on_close_request)
+        self._start_arcade_sounds()
 
     def _centered(self, spacing):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
@@ -1779,22 +1781,33 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_visible(True)
         self.stack.set_visible_child_name("arcade")
     
+    def _start_arcade_sounds(self):
+        """Decode the arcade cues off the UI thread, before the first key."""
+        if getattr(self, "_arcade_sounds_started", False):
+            return
+        self._arcade_sounds_started = True
+        self._arcade_clips = {}
+
+        def load():
+            clips = {}
+            names = list(kids_arcade.HIT_SOUNDS) + [
+                name for name in kids_arcade.MISS_SOUNDS if name != "silence"
+            ]
+            for name in names:
+                path = os.path.join(APP_DIR, "assets", "arcade", "sounds", f"{name}.wav")
+                clips[name] = pcm_from_media(path) if os.path.isfile(path) else b""
+            self._arcade_clips = clips
+
+        threading.Thread(target=load, name="arcade-sounds", daemon=True).start()
+
     def _play_arcade_sound(self, name):
-        """Play one Letter Invaders cue. Silence and a missing mix do nothing."""
+        """Play one already-decoded Letter Invaders cue. Silence does nothing."""
         if not name or name == "silence":
             return
         mix = getattr(getattr(self, "speaker", None), "mix", None)
         if mix is None or not hasattr(mix, "play"):
             return
-        clips = getattr(self, "_arcade_clips", None)
-        if clips is None:
-            clips = {}
-            self._arcade_clips = clips
-        pcm = clips.get(name)
-        if pcm is None:
-            path = os.path.join(APP_DIR, "assets", "arcade", "sounds", f"{name}.wav")
-            pcm = pcm_from_media(path) if os.path.isfile(path) else b""
-            clips[name] = pcm
+        pcm = getattr(self, "_arcade_clips", {}).get(name) or b""
         if pcm:
             mix.play(pcm)
 
