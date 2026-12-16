@@ -2,11 +2,30 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
+Letter Invaders and Whack-a-Mole live here. Drawing stays in the window.
 """
 import random
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import ClassVar, List, Optional
+
+
+# Gallery order. The window draws one tile per entry.
+ARCADE_GAMES = (
+    {
+        "id": "letter_invaders",
+        "title": "Letter Invaders",
+        "icon": "🎯",
+        "blurb": "Type the falling letters!",
+    },
+    {
+        "id": "whack_a_mole",
+        "title": "Whack-a-Mole",
+        "icon": "🔨",
+        "blurb": "Type the letter on the mole's shirt!",
+    },
+)
 
 
 @dataclass
@@ -22,6 +41,7 @@ class Letter:
     exploding: bool = False
     explosion_timer: float = 0.0  # Seconds remaining in explosion
     glow_timer: float = 0.0  # Seconds remaining in glow animation
+    landed: bool = False  # Reached the ground without being typed
 
 
 @dataclass
@@ -37,21 +57,121 @@ class LetterInvadersState:
     difficulty: str = "beginner"  # beginner, medium, advanced
     rng: random.Random = field(default_factory=random.Random)
     sound_rng: random.Random = field(default_factory=random.Random)
-    
-    # Constants. Fall speed starts very slow and rises only when a letter is typed.
-    FALL_SPEED: ClassVar[float] = 0.025  # Fraction of screen per second at the start
-    SPEED_PER_HIT: ClassVar[float] = 0.04
-    # One second of play undoes a little more than one correct letter adds.
-    SLOW_PER_SECOND: ClassVar[float] = 0.05
-    MAX_FALL_SPEED: ClassVar[float] = 0.42
+    # Difficulty tier (index into INVADER_TIERS) and the clean run toward the next one.
+    tier: int = 0
+    streak: int = 0
+    mistakes: int = 0
+    celebrate_timer: float = 0.0  # Seconds left on the level-up celebration
+    events: list = field(default_factory=list)  # ("spawned"|"hit"|"mistake"|"graduated", value)
+
     SLOW_FROM: ClassVar[float] = 0.68  # Ease off once a letter is this far down
     GROUND_SPEED: ClassVar[float] = 0.7  # Share of the current speed left at the ground
-    fall_speed: float = 0.025
+    fall_speed: float = 0.07  # Fraction of the screen per second, set by the tier
     FADE_SPEED: float = 2.0  # Alpha per second when fading out
     EXPLOSION_DURATION: float = 0.6  # Seconds (big, obvious burst)
     GLOW_DURATION: float = 0.5  # Seconds
     GLOW_MAX_SCALE: float = 1.3  # Peak scale during glow
     RADAR_STATION_Y: float = 0.93  # Station at bottom, just above margin
+
+
+# Difficulty tiers. Each tier is a spawn rate in letters per second. The
+# first two are for 3 and 4 year olds who are still hunting for keys; the
+# last ones are for older kids who touch type a little.
+INVADER_TIERS = (0.2, 0.33, 0.5, 0.75, 1.0, 1.5)
+# Seconds a letter takes to fall to the ground at each tier. Slower tiers
+# also fall slower, so a small child has time to find the key.
+INVADER_FALL_SECONDS = (14.0, 12.0, 10.0, 8.5, 7.0, 6.0)
+# Letters in a row, with no wrong key and no letter reaching the ground,
+# that graduate to the next tier. A mistake restarts the run. There is no
+# demotion: a mistake never drops a tier, which is gentler for little kids.
+TIER_RUN = 10
+START_TIER = {"beginner": 0, "medium": 2, "advanced": 3}
+CELEBRATE_SECONDS = 2.2
+# New letters are named aloud only at calm tiers, so voices never pile up.
+ANNOUNCE_MAX_RATE = 0.5
+GROUND_Y = 0.93
+
+
+def clamp_tier(tier: int) -> int:
+    return max(0, min(len(INVADER_TIERS) - 1, int(tier)))
+
+
+def tier_rate(tier: int) -> float:
+    """Letters per second at this tier."""
+    return INVADER_TIERS[clamp_tier(tier)]
+
+
+def tier_spawn_interval(tier: int) -> float:
+    return 1.0 / tier_rate(tier)
+
+
+def tier_fall_speed(tier: int) -> float:
+    """Fraction of the screen per second, before the ease near the ground."""
+    return GROUND_Y / INVADER_FALL_SECONDS[clamp_tier(tier)]
+
+
+def start_tier(difficulty: str) -> int:
+    """The profile difficulty picks where a game starts."""
+    return START_TIER.get(difficulty, 0)
+
+
+def is_top_tier(state) -> bool:
+    return state.tier >= len(INVADER_TIERS) - 1
+
+
+def set_tier(state, tier: int):
+    """Move to a tier and take its spawn rate and fall speed."""
+    state.tier = clamp_tier(tier)
+    state.spawn_interval = tier_spawn_interval(state.tier)
+    state.fall_speed = tier_fall_speed(state.tier)
+    state.spawn_timer = min(state.spawn_timer, state.spawn_interval)
+
+
+def record_correct(state) -> bool:
+    """One more clean letter. Returns True when that graduates a tier."""
+    state.streak = min(TIER_RUN, state.streak + 1)
+    if state.streak >= TIER_RUN and not is_top_tier(state):
+        set_tier(state, state.tier + 1)
+        state.streak = 0
+        state.celebrate_timer = CELEBRATE_SECONDS
+        state.events.append(("graduated", state.tier))
+        return True
+    return False
+
+
+def record_mistake(state, reason: str = "wrong"):
+    """A wrong key or a letter on the ground restarts the run. Never demotes."""
+    state.streak = 0
+    state.mistakes += 1
+    state.events.append(("mistake", reason))
+
+
+def tier_progress(state):
+    """(clean letters so far, letters needed) for the progress stars."""
+    return state.streak, TIER_RUN
+
+
+def announce_spawns(state) -> bool:
+    """Say each new letter's name only while letters arrive slowly."""
+    return tier_rate(state.tier) <= ANNOUNCE_MAX_RATE + 1e-9
+
+
+def letter_voice_text(char: str) -> str:
+    """The phrase the voice pipeline speaks for a letter (Z is "zee")."""
+    from kids_logic import letter_speech
+
+    return letter_speech(char)
+
+
+def drain_events(state) -> list:
+    """Hand the window what happened since the last call."""
+    events = list(state.events)
+    state.events.clear()
+    return events
+
+
+def _live_letters(state):
+    return [l for l in state.letters if not l.exploding and not l.landed]
 
 
 # A hit is always a laser blast. A miss is one of these, including silence.
@@ -63,23 +183,29 @@ def create_game(difficulty: str = "beginner", seed: Optional[int] = None) -> Let
     """Create a new game state."""
     rng = random.Random(seed) if seed is not None else random.Random()
     sound_rng = random.Random(None if seed is None else seed + 104729)
-    return LetterInvadersState(
+    state = LetterInvadersState(
         difficulty=difficulty,
         rng=rng,
         sound_rng=sound_rng,
     )
+    set_tier(state, start_tier(difficulty))
+    state.spawn_timer = 0.0  # The first letter arrives right away.
+    return state
+
+
+def random_display_letter(difficulty: str, rng: random.Random) -> str:
+    """One letter in the casing for this difficulty."""
+    base_char = chr(ord("A") + rng.randint(0, 25))
+    if difficulty == "medium":
+        return base_char.lower()
+    if difficulty == "advanced":
+        return base_char if rng.random() < 0.5 else base_char.lower()
+    return base_char
 
 
 def _random_letter(state: LetterInvadersState) -> str:
     """Generate a random letter based on difficulty."""
-    base_char = chr(ord('A') + state.rng.randint(0, 25))
-    
-    if state.difficulty == "beginner":
-        return base_char  # Uppercase
-    elif state.difficulty == "medium":
-        return base_char.lower()
-    else:  # advanced - mixed case
-        return base_char if state.rng.random() < 0.5 else base_char.lower()
+    return random_display_letter(state.difficulty, state.rng)
 
 
 def _spawn_letter(state: LetterInvadersState):
@@ -93,21 +219,15 @@ def _spawn_letter(state: LetterInvadersState):
         velocity=state.fall_speed,
     )
     state.letters.append(letter)
-
-
-def _ease_fall_speed(state: LetterInvadersState, dt: float):
-    """Bring the pace back toward the slow start, a little faster than hits raise it."""
-    if dt <= 0:
-        return
-    state.fall_speed = max(
-        state.FALL_SPEED,
-        state.fall_speed - state.SLOW_PER_SECOND * dt,
-    )
+    state.events.append(("spawned", char))
 
 
 def update_game(state: LetterInvadersState, dt: float):
     """Update game state by dt seconds."""
-    _ease_fall_speed(state, dt)
+    if dt < 0:
+        return
+    if state.celebrate_timer > 0:
+        state.celebrate_timer = max(0.0, state.celebrate_timer - dt)
     # Update radar sweep (oscillates between -π/2 and π/2)
     state.radar_angle += state.radar_speed * dt * state.radar_direction
     
@@ -152,13 +272,17 @@ def update_game(state: LetterInvadersState, dt: float):
             letter.scale = 1.0
         
         # Check if reached bottom margin (7% from bottom = y >= 0.93)
-        if letter.y >= 0.93:
+        if letter.y >= GROUND_Y:
+            # A letter on the ground is a mistake, counted once.
+            if not letter.landed:
+                letter.landed = True
+                record_mistake(state, "landed")
             # Stop falling and fade out gradually
             letter.alpha -= state.FADE_SPEED * dt
             if letter.alpha <= 0:
                 letters_to_remove.append(letter)
         else:
-            # Speed follows correct guesses, then eases off near the ground.
+            # Speed follows the tier, then eases off near the ground.
             letter.velocity = _descent_speed(state, letter.y)
             letter.y += letter.velocity * dt
     
@@ -180,6 +304,47 @@ def _descent_speed(state: LetterInvadersState, y: float) -> float:
     return speed * (1.0 - along * (1.0 - state.GROUND_SPEED))
 
 
+def radar_letter_angle(x, y, station_x=0.5, station_y=None):
+    """Normalized beam angle from the station to a point.
+
+    0 is straight up, positive is to the right. This is the same angle
+    the sweep compares when it decides a letter should glow.
+    """
+    if station_y is None:
+        station_y = LetterInvadersState.RADAR_STATION_Y
+    return math.atan2(x - station_x, -(y - station_y))
+
+
+def radar_beam_pixels(angle, width, playfield_height, station_x=0.5, station_y=None):
+    """Pixel origin and end of the radar beam.
+
+    The direction is radar_letter_angle, scaled from normalized coordinates
+    into the playfield so a wide screen does not tilt the beam away from
+    the letter it glows. The end sits on the playfield edge, which includes
+    the top corners when the beam is aimed at them.
+    """
+    if station_y is None:
+        station_y = LetterInvadersState.RADAR_STATION_Y
+    sin_a = math.sin(angle)
+    cos_a = math.cos(angle)
+    times = []
+    if cos_a > 1e-8:
+        times.append(station_y / cos_a)
+    if sin_a > 1e-8:
+        times.append((1.0 - station_x) / sin_a)
+    elif sin_a < -1e-8:
+        times.append((0.0 - station_x) / sin_a)
+    travel = min(times) if times else 1.0
+    end_x = station_x + travel * sin_a
+    end_y = station_y - travel * cos_a
+    return (
+        station_x * width,
+        station_y * playfield_height,
+        end_x * width,
+        end_y * playfield_height,
+    )
+
+
 def _check_radar_hits(state: LetterInvadersState):
     """Check if radar sweep hits any letters and trigger glow."""
     # Radar sweeps from bottom center station (0.5, RADAR_STATION_Y)
@@ -190,16 +355,13 @@ def _check_radar_hits(state: LetterInvadersState):
             continue
         
         # Calculate angle to letter from station at bottom center
-        dx = letter.x - 0.5
         dy = letter.y - state.RADAR_STATION_Y
         
         # Only hit letters above the station (dy < 0 since y increases downward)
         if dy >= 0:
             continue
         
-        # Calculate angle (-π/2 = left, 0 = up, π/2 = right)
-        # Use -dy since we want upward-pointing angles
-        letter_angle = math.atan2(dx, -dy)
+        letter_angle = radar_letter_angle(letter.x, letter.y)
         
         # Check if radar beam is currently pointing at this letter (within ~10 degrees)
         angle_diff = abs(letter_angle - state.radar_angle)
@@ -228,13 +390,14 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
     # Case-insensitive matching
     char_upper = char.upper()
     
-    # Find all matching letters (not exploding)
-    matches = [
-        letter for letter in state.letters
-        if not letter.exploding and letter.char.upper() == char_upper
-    ]
+    # Find all matching letters still in the air
+    live = _live_letters(state)
+    matches = [letter for letter in live if letter.char.upper() == char_upper]
     
     if not matches:
+        # A wrong key is a mistake, but only when there is a letter to type.
+        if live:
+            record_mistake(state, "wrong")
         return False
     
     # Find lowest (highest y value)
@@ -244,11 +407,323 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
     target.exploding = True
     target.explosion_timer = state.EXPLOSION_DURATION
     
-    # A correct letter is the only thing that speeds the fall.
     state.score += 1
-    state.fall_speed = min(state.MAX_FALL_SPEED, state.fall_speed + state.SPEED_PER_HIT)
+    state.events.append(("hit", target.char))
+    record_correct(state)
     
     return True
+
+
+# Whack-a-Mole. Moles pop up, wear a letter, and duck home if nobody types it.
+# There is no fail state. Difficulty only changes how fast they appear.
+#
+# Layout is designed at 1280x800 with the art's 2x4 grid at scale 0.85.
+# Every sprite shares a 256x256 (1x) canvas whose hole opening centre is
+# WHACK_ANCHOR, so a hole at screen (hx, hy) draws at hx - 128s, hy - 206s.
+WHACK_DESIGN_SIZE = (1280, 800)
+WHACK_SCALE = 0.85
+WHACK_HOLE_PIXELS = (
+    (235, 480), (505, 480), (775, 480), (1045, 480),
+    (235, 710), (505, 710), (775, 710), (1045, 710),
+)
+WHACK_LAYOUT = tuple(
+    (x / WHACK_DESIGN_SIZE[0], y / WHACK_DESIGN_SIZE[1]) for x, y in WHACK_HOLE_PIXELS
+)
+WHACK_CANVAS = 256
+WHACK_ANCHOR = (128, 206)
+# Blank t-shirt boxes (x, y, w, h) at 1x, from the art's measurements.json.
+WHACK_LETTER_BOXES = {
+    "up": (67, 132, 122, 88),
+    "up_blink": (67, 132, 122, 88),
+    "bonked": (76, 144, 104, 77),
+}
+WHACK_LETTER_INK = (0x2C / 255, 0x24 / 255, 0x16 / 255)
+WHACK_LETTER_HEIGHT = 0.86  # Font size as a share of the box height
+WHACK_LETTER_MAX_WIDTH = 0.92  # W and M shrink to fit this share of the box width
+WHACK_SHIRTS = ("white", "pink", "sky", "mint", "lemon", "lilac")
+WHACK_BACKGROUNDS = ("bg_garden_day", "bg_veggie_patch", "bg_meadow_evening")
+WHACK_PUFF_FRAMES = 5
+WHACK_PUFF_OFFSET_Y = 102  # 1x; the puff frame's bottom sits on the front rim
+WHACK_PACE = {
+    "beginner": {"interval": 2.6, "stay": 3.8, "max_up": 1},
+    "medium": {"interval": 1.7, "stay": 2.6, "max_up": 2},
+    "advanced": {"interval": 1.15, "stay": 1.8, "max_up": 3},
+}
+WHACK_RISE = 0.36
+WHACK_DUCK = 0.32
+WHACK_BONK = 0.7
+WHACK_BLINK_EVERY = 2.4
+WHACK_BLINK_LENGTH = 0.16
+
+
+def whack_pace(difficulty: str) -> dict:
+    return WHACK_PACE.get(difficulty, WHACK_PACE["beginner"])
+
+
+def whack_asset_dir(root=None) -> Path:
+    if root is not None:
+        return Path(root)
+    return Path(__file__).resolve().parent / "assets" / "arcade" / "whack-a-mole"
+
+
+def whack_sprite_path(name: str, root=None, prefer_2x: bool = True):
+    """A runtime art file such as "moles/mole_up", or None to draw a placeholder.
+
+    The @2x file is used when it exists; the art asks for it above scale 0.75.
+    """
+    if not name or ".." in name or name.startswith("/"):
+        return None
+    base = whack_asset_dir(root)
+    folder = name.split("/", 1)[0]
+    suffix = ".jpg" if folder == "backgrounds" else ".png"
+    names = [f"{name}@2x{suffix}", f"{name}{suffix}"] if prefer_2x else [f"{name}{suffix}"]
+    if folder == "backgrounds":
+        names = [f"{name}.jpg", f"{name}.png"]
+    for candidate in names:
+        path = base / candidate
+        if path.is_file():
+            return path
+    return None
+
+
+def whack_sprite_names() -> List[str]:
+    """Every sprite the game can draw, relative to the asset folder."""
+    names = ["holes/hole_back", "holes/hole_front", "fx/dirt_puff_strip", "fx/bonk_stars"]
+    names += [f"moles/mole_{pose}" for pose in ("up", "up_blink", "peek", "duck", "bonked")]
+    names += [f"moles/mole_up_shirt_{shirt}" for shirt in WHACK_SHIRTS if shirt != "white"]
+    names += [f"backgrounds/{bg}" for bg in WHACK_BACKGROUNDS]
+    return names
+
+
+def whack_view(width: float, height: float):
+    """(scale, offset_x, offset_y) that fits the 1280x800 design into the widget."""
+    design_w, design_h = WHACK_DESIGN_SIZE
+    fit = min(width / design_w, height / design_h) if width > 0 and height > 0 else 1.0
+    return fit, (width - design_w * fit) / 2, (height - design_h * fit) / 2
+
+
+def whack_hole_origin(hx: float, hy: float, scale: float):
+    """Top-left of the sprite canvas for a hole whose opening centre is (hx, hy)."""
+    return hx - WHACK_ANCHOR[0] * scale, hy - WHACK_ANCHOR[1] * scale
+
+
+def whack_letter_box(pose: str):
+    """The 1x t-shirt box for a pose, or None when the shirt is below the rim."""
+    return WHACK_LETTER_BOXES.get(pose)
+
+
+def whack_letter_size(char: str, box, scale: float, ink_width_at) -> float:
+    """Font size for a shirt letter: 0.86 x box height, shrunk for W and M.
+
+    ink_width_at(size) measures the letter's ink width at a font size.
+    """
+    _x, _y, box_w, box_h = box
+    size = WHACK_LETTER_HEIGHT * box_h * scale
+    limit = WHACK_LETTER_MAX_WIDTH * box_w * scale
+    width = ink_width_at(size)
+    if width > limit > 0:
+        size *= limit / width
+    return size
+
+
+def whack_hole_order() -> List[int]:
+    """Back row first, so lower holes overlap the ones above them."""
+    return sorted(range(len(WHACK_LAYOUT)), key=lambda i: (WHACK_LAYOUT[i][1], WHACK_LAYOUT[i][0]))
+
+
+@dataclass
+class Mole:
+    """One mole in a hole."""
+    char: str
+    hole: int
+    phase: str = "rising"  # rising, up, ducking, bonked
+    age: float = 0.0
+    stay: float = 3.8
+    shirt: str = "white"
+
+
+@dataclass
+class WhackState:
+    """Game state for Whack-a-Mole."""
+    moles: List[Mole] = field(default_factory=list)
+    score: int = 0
+    difficulty: str = "beginner"
+    spawn_timer: float = 0.35
+    holes: int = field(default_factory=lambda: len(WHACK_LAYOUT))
+    background: str = WHACK_BACKGROUNDS[0]
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+
+
+def create_whack(difficulty: str = "beginner", seed: Optional[int] = None) -> WhackState:
+    """Create a new Whack-a-Mole game with a random background. Missed moles just go home."""
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    return WhackState(
+        difficulty=difficulty,
+        rng=rng,
+        sound_rng=sound_rng,
+        holes=len(WHACK_LAYOUT),
+        background=rng.choice(WHACK_BACKGROUNDS),
+    )
+
+
+def _whack_occupied(state: WhackState):
+    return {mole.hole for mole in state.moles}
+
+
+def _whack_visible(state: WhackState):
+    return sum(1 for mole in state.moles if mole.phase in ("rising", "up"))
+
+
+def _spawn_mole(state: WhackState):
+    pace = whack_pace(state.difficulty)
+    if _whack_visible(state) >= pace["max_up"]:
+        return
+    open_holes = [i for i in range(state.holes) if i not in _whack_occupied(state)]
+    if not open_holes:
+        return
+    showing = {
+        mole.char.upper()
+        for mole in state.moles
+        if mole.phase in ("rising", "up")
+    }
+    char = random_display_letter(state.difficulty, state.rng)
+    for _ in range(12):
+        if char.upper() not in showing:
+            break
+        char = random_display_letter(state.difficulty, state.rng)
+    state.moles.append(
+        Mole(
+            char=char,
+            hole=state.rng.choice(open_holes),
+            stay=pace["stay"],
+            shirt=state.rng.choice(WHACK_SHIRTS),
+        )
+    )
+
+
+def update_whack(state: WhackState, dt: float):
+    """Advance moles. A mole that stays too long ducks back down."""
+    if dt < 0:
+        return
+    pace = whack_pace(state.difficulty)
+    state.spawn_timer -= dt
+    if state.spawn_timer <= 0:
+        _spawn_mole(state)
+        state.spawn_timer = pace["interval"]
+    gone = []
+    for mole in state.moles:
+        mole.age += dt
+        if mole.phase == "rising" and mole.age >= WHACK_RISE:
+            mole.phase = "up"
+            mole.age = 0.0
+        elif mole.phase == "up" and mole.age >= mole.stay:
+            mole.phase = "ducking"
+            mole.age = 0.0
+        elif mole.phase == "ducking" and mole.age >= WHACK_DUCK:
+            gone.append(mole)
+        elif mole.phase == "bonked" and mole.age >= WHACK_BONK:
+            gone.append(mole)
+    for mole in gone:
+        state.moles.remove(mole)
+
+
+def type_whack(state: WhackState, char: str) -> bool:
+    """Whack the matching mole. A miss does nothing to the score."""
+    wanted = (char or "").upper()
+    if not wanted:
+        return False
+    matches = [
+        mole
+        for mole in state.moles
+        if mole.phase in ("rising", "up") and mole.char.upper() == wanted
+    ]
+    if not matches:
+        return False
+    target = max(matches, key=lambda mole: (mole.phase == "up", mole.age))
+    target.phase = "bonked"
+    target.age = 0.0
+    state.score += 1
+    return True
+
+
+def whack_hit_sound(state: WhackState) -> str:
+    """The bonk cue. Same arcade hits as a Letter Invaders blast."""
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def whack_miss_sound(state: WhackState) -> str:
+    return state.sound_rng.choice(MISS_SOUNDS)
+
+
+def mole_pop(mole: Mole) -> float:
+    """How far the mole is out of the hole, from 0 to 1."""
+    if mole.phase == "rising":
+        return min(1.0, mole.age / WHACK_RISE) if WHACK_RISE else 1.0
+    if mole.phase in ("up", "bonked"):
+        return 1.0
+    if mole.phase == "ducking":
+        return max(0.0, 1.0 - (mole.age / WHACK_DUCK)) if WHACK_DUCK else 0.0
+    return 0.0
+
+
+def mole_pose(mole: Mole) -> str:
+    """Which drawn pose shows now: duck, peek, up, up_blink or bonked."""
+    if mole.phase == "bonked":
+        return "bonked"
+    if mole.phase == "up":
+        if mole.shirt == "white" and (mole.age % WHACK_BLINK_EVERY) > WHACK_BLINK_EVERY - WHACK_BLINK_LENGTH:
+            return "up_blink"
+        return "up"
+    pop = mole_pop(mole)
+    if pop >= 0.5:
+        return "peek"
+    return "duck"
+
+
+def mole_sprite_name(pose: str, shirt: str = "white") -> str:
+    if pose == "up" and shirt != "white":
+        return f"moles/mole_up_shirt_{shirt}"
+    return f"moles/mole_{pose}"
+
+
+def dirt_puff_frame(mole: Mole) -> Optional[int]:
+    """Dirt puff frame while a mole pops out or ducks home, else None."""
+    if mole.phase == "rising" and WHACK_RISE:
+        progress = mole.age / WHACK_RISE
+    elif mole.phase == "ducking" and WHACK_DUCK:
+        progress = mole.age / WHACK_DUCK
+    else:
+        return None
+    return max(0, min(WHACK_PUFF_FRAMES - 1, int(progress * WHACK_PUFF_FRAMES)))
+
+
+def get_moles_state(state: WhackState) -> List[dict]:
+    """Mole positions for drawing. x and y are hole centers, 0 to 1."""
+    moles = []
+    for mole in state.moles:
+        if not 0 <= mole.hole < len(WHACK_LAYOUT):
+            continue
+        x, y = WHACK_LAYOUT[mole.hole]
+        pose = mole_pose(mole)
+        moles.append(
+            {
+                "char": mole.char,
+                "hole": mole.hole,
+                "phase": mole.phase,
+                "pose": pose,
+                "sprite": mole_sprite_name(pose, mole.shirt),
+                "shirt": mole.shirt,
+                "letter_box": whack_letter_box(pose),
+                "puff": dirt_puff_frame(mole),
+                "pop": mole_pop(mole),
+                "bonk": min(1.0, mole.age / WHACK_BONK) if mole.phase == "bonked" else 0.0,
+                "x": x,
+                "y": y,
+            }
+        )
+    return moles
 
 
 def get_letters_state(state: LetterInvadersState) -> List[dict]:

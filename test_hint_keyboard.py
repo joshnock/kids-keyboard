@@ -36,51 +36,57 @@ class HintKeyboardTests(unittest.TestCase):
         for d in "0123456789":
             self.assertIn(d, digit_set, f"Digit '{d}' should be labeled")
     
-    def test_uppercase_independent_of_target_casing(self):
-        """Test that keycap labels are uppercase even when target letter is lowercase."""
-        from kids_typing import paint_hint_keyboard
+    def _render(self, target):
         import cairo
-        
-        # Create a temporary Cairo surface for testing
+        from kids_typing import paint_hint_keyboard
+
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, HINT_WIDTH, HINT_HEIGHT)
         ctx = cairo.Context(surface)
-        
-        # Test with lowercase target - keycaps should still be uppercase
-        # We can't easily inspect what paint_hint_keyboard draws, but we can verify
-        # that hint_keys returns uppercase regardless of what we're targeting
-        keycaps = hint_keys(HINT_WIDTH, HINT_HEIGHT)
-        letter_labels = [label for label, x, y, w, h in keycaps if label.isalpha()]
-        
-        for label in letter_labels:
-            self.assertEqual(label, label.upper())
-    
-    def test_uppercase_at_beginner_level(self):
-        """Test keycaps are uppercase at beginner difficulty (uppercase targets)."""
-        # Beginner uses uppercase letters
-        keycaps = hint_keys(HINT_WIDTH, HINT_HEIGHT)
-        letter_labels = [label for label, x, y, w, h in keycaps if label.isalpha()]
-        
-        for label in letter_labels:
-            self.assertTrue(label.isupper(), f"Keycap '{label}' should be uppercase at beginner level")
-    
-    def test_uppercase_at_medium_level(self):
-        """Test keycaps are uppercase at medium difficulty (lowercase targets)."""
-        # Medium uses lowercase letters, but keycaps should still be uppercase
-        keycaps = hint_keys(HINT_WIDTH, HINT_HEIGHT)
-        letter_labels = [label for label, x, y, w, h in keycaps if label.isalpha()]
-        
-        for label in letter_labels:
-            self.assertTrue(label.isupper(), f"Keycap '{label}' should be uppercase at medium level")
-    
-    def test_uppercase_at_advanced_level(self):
-        """Test keycaps are uppercase at advanced difficulty (mixed case targets)."""
-        # Advanced uses mixed case letters, but keycaps should still be uppercase
-        keycaps = hint_keys(HINT_WIDTH, HINT_HEIGHT)
-        letter_labels = [label for label, x, y, w, h in keycaps if label.isalpha()]
-        
-        for label in letter_labels:
-            self.assertTrue(label.isupper(), f"Keycap '{label}' should be uppercase at advanced level")
-    
+        paint_hint_keyboard(ctx, HINT_WIDTH, HINT_HEIGHT, target)
+        return surface
+
+    def _red_at_key(self, surface, legend):
+        from kids_typing import hint_key_boxes
+
+        x, y, key_w, key_h = hint_key_boxes(HINT_WIDTH, HINT_HEIGHT)[legend]
+        stride = surface.get_stride()
+        data = surface.get_data()
+        offset = int(y + key_h * 0.35) * stride + int(x + key_w / 2) * 4
+        blue, green, red, _alpha = data[offset:offset + 4]
+        return red
+
+    def test_lowercase_target_highlights_the_uppercase_key(self):
+        """paint_hint_keyboard lights the matching key even when the target is lowercase."""
+        surface = self._render("b")
+        lit = self._red_at_key(surface, "B")
+        dim = self._red_at_key(surface, "Q")
+        self.assertGreater(lit, 180)
+        self.assertLess(dim, 80)
+
+    def test_difficulty_changes_which_key_is_highlighted(self):
+        """Beginner and medium produce different letters, and each lights its own key."""
+        import random
+        from kids_logic import display_letters
+
+        beginner = display_letters("cat", "beginner", random.Random(1))
+        medium = display_letters("dog", "medium", random.Random(1))
+        advanced = display_letters("sun", "advanced", random.Random(1))
+        self.assertEqual(beginner, ["C", "A", "T"])
+        self.assertEqual(medium, ["d", "o", "g"])
+        self.assertNotEqual(beginner, medium)
+        self.assertTrue(all(letter.isalpha() for letter in advanced))
+
+        beginner_paint = self._render(beginner[0])
+        medium_paint = self._render(medium[0])
+        self.assertGreater(self._red_at_key(beginner_paint, "C"), 180)
+        self.assertLess(self._red_at_key(beginner_paint, "D"), 80)
+        self.assertGreater(self._red_at_key(medium_paint, "D"), 180)
+        self.assertLess(self._red_at_key(medium_paint, "C"), 80)
+        self.assertNotEqual(bytes(beginner_paint.get_data()), bytes(medium_paint.get_data()))
+        # A lowercase medium target still highlights the uppercase keycap.
+        same = self._render("d")
+        self.assertGreater(self._red_at_key(same, "D"), 180)
+
     def test_qwerty_layout(self):
         """Test that the QWERTY row letters are present and uppercase."""
         keycaps = hint_keys(HINT_WIDTH, HINT_HEIGHT)
