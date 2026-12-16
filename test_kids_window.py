@@ -1470,6 +1470,15 @@ def main_arcade():
                 tap(win, letter_key(spawned), 38)
                 if game.score != before + 1:
                     raise RuntimeError("typing the spawned letter did not score")
+                import kids_arcade
+                spoken = kids_arcade.letter_voice_text(spawned)
+                if win.speaker.said.count(spoken) < 2:
+                    raise RuntimeError(
+                        f"Letter Invaders should name {spoken} when it appears and when it pops, "
+                        f"said {win.speaker.said}"
+                    )
+                if game.tier != 0 or game.streak != 1:
+                    raise RuntimeError(f"Beginner should start at tier 0 with a run of 1, got {game.tier}/{game.streak}")
                 
                 # Test Escape returns to arcade list
                 press(win, Gdk.KEY_Escape, 9)
@@ -1681,19 +1690,19 @@ def main_difficulty_persist():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def main_arcade_screenshots():
-    """Capture arcade screenshots at exactly 1280x800."""
-    import tempfile
+def main_whack():
+    """Whack-a-Mole: art loads, a typed letter bonks, a missed mole goes home."""
     import shutil
-    
-    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-shots-")
+    import tempfile
+    import kids_arcade
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-whack-")
     os.environ["XDG_DATA_HOME"] = temp_dir
-    
     try:
-        GLib.set_prgname("kids-typing-arcade-shots")
-        app = Gtk.Application(application_id="kids.typing.arcade.shots")
+        GLib.set_prgname("kids-typing-whack")
+        app = Gtk.Application(application_id="kids.typing.whack")
         failed = {"v": None}
-        
+
         def activate(_app):
             try:
                 win = KidsWindow(app)
@@ -1701,83 +1710,164 @@ def main_arcade_screenshots():
                 win.is_active = lambda: True
                 win.is_window_active = True
                 win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(1)
+                if win.mode != "whack_a_mole":
+                    raise RuntimeError(f"Should be in whack_a_mole, got {win.mode}")
+                widget = win.whack_widget
+                missing = [n for n in kids_arcade.whack_sprite_names() if n not in widget.sprites]
+                if missing:
+                    raise RuntimeError(f"Whack-a-Mole art did not load: {missing}")
+                game = widget.game
+                game.spawn_timer = 0
+                pump(0.6)
+                live = [m for m in game.moles if m.phase in ("rising", "up")]
+                if not live:
+                    raise RuntimeError("the game loop did not pop a mole")
+                mole = live[0]
+                tap(win, letter_key(mole.char.lower()), 38)
+                if mole.phase != "bonked" or game.score != 1:
+                    raise RuntimeError("typing the mole's letter did not bonk it")
+                wrong = "q" if mole.char.lower() != "q" else "x"
+                tap(win, letter_key(wrong), 24)
+                if win.mode != "whack_a_mole" or game.score != 1:
+                    raise RuntimeError("a wrong key should change nothing")
                 win.present()
-                
-                def later(delay, fn):
-                    def wrapper():
-                        try:
-                            fn()
-                        except Exception as e:
-                            print(f"Error in phase: {e}", flush=True)
-                            traceback.print_exc()
-                            failed["v"] = e
-                            app.quit()
-                        return False
-                    GLib.timeout_add(delay, wrapper)
-                
-                # Pick theme
-                if win.mode == "theme_picker":
-                    tap(win, Gdk.KEY_space, 65)
-                
-                def phase_navigate():
-                    # Navigate to arcade
-                    win.selected_mode = 2
-                    win._update_home_selection()
-                    press(win, Gdk.KEY_Return, 36)
-                    release(win, Gdk.KEY_Return, 36)
-                    later(300, phase_start_game)
-                
-                def phase_start_game():
-                    press(win, Gdk.KEY_Return, 36)
-                    release(win, Gdk.KEY_Return, 36)
-                    later(1000, phase_glow)
-                
-                def phase_glow():
-                    # Capture glow screenshot
-                    shoot(win, "arcade-glow")
-                    src = "/tmp/kids-typing-arcade-glow.png"
-                    dst = "/opt/cursor/artifacts/arcade-glow.png"
-                    if os.path.exists(src):
-                        os.makedirs(os.path.dirname(dst), exist_ok=True)
-                        shutil.copy2(src, dst)
-                        print(f"Captured {dst}", flush=True)
-                    later(50, phase_explode)
-                
-                def phase_explode():
-                    # Type a letter to trigger explosion
-                    if win.letter_invaders_widget and win.letter_invaders_widget.game.letters:
-                        letter = win.letter_invaders_widget.game.letters[0]
-                        keyval = Gdk.keyval_from_name(letter.char.lower())
-                        press(win, keyval, 24)
-                        release(win, keyval, 24)
-                    later(100, phase_capture_explode)
-                
-                def phase_capture_explode():
-                    shoot(win, "arcade-explode")
-                    src = "/tmp/kids-typing-arcade-explode.png"
-                    dst = "/opt/cursor/artifacts/arcade-explode.png"
-                    if os.path.exists(src):
-                        os.makedirs(os.path.dirname(dst), exist_ok=True)
-                        shutil.copy2(src, dst)
-                        print(f"Captured {dst}", flush=True)
-                    app.quit()
-                
-                later(100, phase_navigate)
-                
+                win.set_default_size(1280, 800)
+                pump(0.3)
+                shoot(win, "whack-check")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop the game and return to the gallery")
+                failed["v"] = ""
+                print("WHACK_OK", flush=True)
             except Exception as exc:
-                failed["v"] = exc
+                failed["v"] = str(exc)
+                print(f"WHACK_FAILED: {exc}", flush=True)
                 traceback.print_exc()
-                app.quit()
-        
+            app.quit()
+
         app.connect("activate", activate)
-        app.run([])
-        
-        if failed["v"] is not None:
-            raise failed["v"]
-    
+        app.run(["kids-typing-whack"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
+
+def main_arcade_screenshots():
+    """Capture 1280x800 shots of the gallery, Whack-a-Mole and Letter Invaders tiers.
+
+    Shots go to KIDS_SHOT_DIR (default /tmp/kids-keyboard-shots), never the repo.
+    """
+    import shutil
+    import tempfile
+    import kids_arcade
+    from kids_arcade import Letter, Mole
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-shots-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-arcade-shots")
+        app = Gtk.Application(application_id="kids.typing.arcade.shots")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                win.set_default_size(1280, 800)
+                win.present()
+                pump(0.3)
+                _open_arcade_list(win)
+                pump(0.3)
+                _save_gallery_shot(win, "01-gallery-letter-invaders-selected")
+                press(win, Gdk.KEY_Right, 114)
+                release(win, Gdk.KEY_Right, 114)
+                pump(0.3)
+                _save_gallery_shot(win, "02-gallery-whack-selected-by-arrow")
+
+                # Whack-a-Mole with every pose on screen.
+                win._activate_arcade_tile(1)
+                widget = win.whack_widget
+                widget.stop()
+                game = widget.game
+                game.background = "bg_garden_day"
+                game.moles = [
+                    Mole(char="B", hole=0, phase="up", age=0.4, shirt="pink"),
+                    Mole(char="W", hole=2, phase="up", age=0.4, shirt="sky"),
+                    Mole(char="M", hole=5, phase="up", age=0.4, shirt="lemon"),
+                    Mole(char="K", hole=7, phase="rising", age=kids_arcade.WHACK_RISE * 0.6, shirt="mint"),
+                    Mole(char="A", hole=4, phase="bonked", age=0.15, shirt="lilac"),
+                ]
+                widget.queue_draw()
+                pump(0.3)
+                _save_gallery_shot(win, "03-whack-a-mole")
+
+                # Letter Invaders at the first tier, part way to the next level.
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                win._activate_arcade_tile(0)
+                li = win.letter_invaders_widget
+                li.stop()
+                g = li.game
+                g.letters = [
+                    Letter(char="C", x=0.25, y=0.30, velocity=g.fall_speed),
+                    Letter(char="T", x=0.62, y=0.52, velocity=g.fall_speed),
+                    Letter(char="P", x=0.80, y=0.18, velocity=g.fall_speed),
+                ]
+                g.streak = 6
+                g.radar_angle = kids_arcade.radar_letter_angle(0.62, 0.52)
+                li.queue_draw()
+                pump(0.3)
+                _save_gallery_shot(win, "04-letter-invaders-level1-progress")
+
+                # One more clean run graduates: the celebration.
+                for _ in range(kids_arcade.TIER_RUN - g.streak):
+                    g.letters.append(Letter(char="Q", x=0.5, y=0.4, velocity=g.fall_speed))
+                    tap(win, letter_key("q"), 24)
+                if g.tier != 1:
+                    raise RuntimeError(f"Should have graduated to tier index 1, got {g.tier}")
+                g.letters = [l for l in g.letters if not l.exploding]
+                g.celebrate_timer = kids_arcade.CELEBRATE_SECONDS * 0.6
+                li.queue_draw()
+                pump(0.3)
+                _save_gallery_shot(win, "05-letter-invaders-level-up")
+
+                # A higher tier with progress.
+                kids_arcade.set_tier(g, 4)
+                g.celebrate_timer = 0
+                g.streak = 3
+                g.letters = [
+                    Letter(char="h", x=0.2, y=0.6, velocity=g.fall_speed),
+                    Letter(char="R", x=0.45, y=0.25, velocity=g.fall_speed),
+                    Letter(char="e", x=0.7, y=0.42, velocity=g.fall_speed),
+                    Letter(char="L", x=0.88, y=0.7, velocity=g.fall_speed),
+                ]
+                li.queue_draw()
+                pump(0.3)
+                _save_gallery_shot(win, "06-letter-invaders-level5")
+                failed["v"] = ""
+                print("ARCADE_SHOTS_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"ARCADE_SHOTS_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-arcade-shots"])
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 def main_hint_keyboard():
@@ -1883,15 +1973,18 @@ if __name__ == "__main__":
         main_difficulty()
     elif "--arcade" in sys.argv:
         main_arcade()
-        # CI's arcade window step also runs the gallery and saved-difficulty
-        # checks. They need their own processes because GTK can run one app.
+        # CI's arcade window step also runs the gallery, saved-difficulty and
+        # Whack-a-Mole checks. They need their own processes because GTK can
+        # run one app.
         if os.environ.get("KIDS_CI") == "1":
-            for flag in ("--arcade-gallery", "--difficulty-persist"):
+            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack"):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
     elif "--difficulty-persist" in sys.argv:
         main_difficulty_persist()
+    elif "--whack" in sys.argv:
+        main_whack()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:

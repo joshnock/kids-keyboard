@@ -41,6 +41,7 @@ class Letter:
     exploding: bool = False
     explosion_timer: float = 0.0  # Seconds remaining in explosion
     glow_timer: float = 0.0  # Seconds remaining in glow animation
+    landed: bool = False  # Reached the ground without being typed
 
 
 @dataclass
@@ -56,21 +57,121 @@ class LetterInvadersState:
     difficulty: str = "beginner"  # beginner, medium, advanced
     rng: random.Random = field(default_factory=random.Random)
     sound_rng: random.Random = field(default_factory=random.Random)
-    
-    # Constants. Fall speed starts very slow and rises only when a letter is typed.
-    FALL_SPEED: ClassVar[float] = 0.025  # Fraction of screen per second at the start
-    SPEED_PER_HIT: ClassVar[float] = 0.04
-    # One second of play undoes a little more than one correct letter adds.
-    SLOW_PER_SECOND: ClassVar[float] = 0.05
-    MAX_FALL_SPEED: ClassVar[float] = 0.42
+    # Difficulty tier (index into INVADER_TIERS) and the clean run toward the next one.
+    tier: int = 0
+    streak: int = 0
+    mistakes: int = 0
+    celebrate_timer: float = 0.0  # Seconds left on the level-up celebration
+    events: list = field(default_factory=list)  # ("spawned"|"hit"|"mistake"|"graduated", value)
+
     SLOW_FROM: ClassVar[float] = 0.68  # Ease off once a letter is this far down
     GROUND_SPEED: ClassVar[float] = 0.7  # Share of the current speed left at the ground
-    fall_speed: float = 0.025
+    fall_speed: float = 0.07  # Fraction of the screen per second, set by the tier
     FADE_SPEED: float = 2.0  # Alpha per second when fading out
     EXPLOSION_DURATION: float = 0.6  # Seconds (big, obvious burst)
     GLOW_DURATION: float = 0.5  # Seconds
     GLOW_MAX_SCALE: float = 1.3  # Peak scale during glow
     RADAR_STATION_Y: float = 0.93  # Station at bottom, just above margin
+
+
+# Difficulty tiers. Each tier is a spawn rate in letters per second. The
+# first two are for 3 and 4 year olds who are still hunting for keys; the
+# last ones are for older kids who touch type a little.
+INVADER_TIERS = (0.2, 0.33, 0.5, 0.75, 1.0, 1.5)
+# Seconds a letter takes to fall to the ground at each tier. Slower tiers
+# also fall slower, so a small child has time to find the key.
+INVADER_FALL_SECONDS = (14.0, 12.0, 10.0, 8.5, 7.0, 6.0)
+# Letters in a row, with no wrong key and no letter reaching the ground,
+# that graduate to the next tier. A mistake restarts the run. There is no
+# demotion: a mistake never drops a tier, which is gentler for little kids.
+TIER_RUN = 10
+START_TIER = {"beginner": 0, "medium": 2, "advanced": 3}
+CELEBRATE_SECONDS = 2.2
+# New letters are named aloud only at calm tiers, so voices never pile up.
+ANNOUNCE_MAX_RATE = 0.5
+GROUND_Y = 0.93
+
+
+def clamp_tier(tier: int) -> int:
+    return max(0, min(len(INVADER_TIERS) - 1, int(tier)))
+
+
+def tier_rate(tier: int) -> float:
+    """Letters per second at this tier."""
+    return INVADER_TIERS[clamp_tier(tier)]
+
+
+def tier_spawn_interval(tier: int) -> float:
+    return 1.0 / tier_rate(tier)
+
+
+def tier_fall_speed(tier: int) -> float:
+    """Fraction of the screen per second, before the ease near the ground."""
+    return GROUND_Y / INVADER_FALL_SECONDS[clamp_tier(tier)]
+
+
+def start_tier(difficulty: str) -> int:
+    """The profile difficulty picks where a game starts."""
+    return START_TIER.get(difficulty, 0)
+
+
+def is_top_tier(state) -> bool:
+    return state.tier >= len(INVADER_TIERS) - 1
+
+
+def set_tier(state, tier: int):
+    """Move to a tier and take its spawn rate and fall speed."""
+    state.tier = clamp_tier(tier)
+    state.spawn_interval = tier_spawn_interval(state.tier)
+    state.fall_speed = tier_fall_speed(state.tier)
+    state.spawn_timer = min(state.spawn_timer, state.spawn_interval)
+
+
+def record_correct(state) -> bool:
+    """One more clean letter. Returns True when that graduates a tier."""
+    state.streak = min(TIER_RUN, state.streak + 1)
+    if state.streak >= TIER_RUN and not is_top_tier(state):
+        set_tier(state, state.tier + 1)
+        state.streak = 0
+        state.celebrate_timer = CELEBRATE_SECONDS
+        state.events.append(("graduated", state.tier))
+        return True
+    return False
+
+
+def record_mistake(state, reason: str = "wrong"):
+    """A wrong key or a letter on the ground restarts the run. Never demotes."""
+    state.streak = 0
+    state.mistakes += 1
+    state.events.append(("mistake", reason))
+
+
+def tier_progress(state):
+    """(clean letters so far, letters needed) for the progress stars."""
+    return state.streak, TIER_RUN
+
+
+def announce_spawns(state) -> bool:
+    """Say each new letter's name only while letters arrive slowly."""
+    return tier_rate(state.tier) <= ANNOUNCE_MAX_RATE + 1e-9
+
+
+def letter_voice_text(char: str) -> str:
+    """The phrase the voice pipeline speaks for a letter (Z is "zee")."""
+    from kids_logic import letter_speech
+
+    return letter_speech(char)
+
+
+def drain_events(state) -> list:
+    """Hand the window what happened since the last call."""
+    events = list(state.events)
+    state.events.clear()
+    return events
+
+
+def _live_letters(state):
+    return [l for l in state.letters if not l.exploding and not l.landed]
 
 
 # A hit is always a laser blast. A miss is one of these, including silence.
@@ -82,11 +183,14 @@ def create_game(difficulty: str = "beginner", seed: Optional[int] = None) -> Let
     """Create a new game state."""
     rng = random.Random(seed) if seed is not None else random.Random()
     sound_rng = random.Random(None if seed is None else seed + 104729)
-    return LetterInvadersState(
+    state = LetterInvadersState(
         difficulty=difficulty,
         rng=rng,
         sound_rng=sound_rng,
     )
+    set_tier(state, start_tier(difficulty))
+    state.spawn_timer = 0.0  # The first letter arrives right away.
+    return state
 
 
 def random_display_letter(difficulty: str, rng: random.Random) -> str:
@@ -115,21 +219,15 @@ def _spawn_letter(state: LetterInvadersState):
         velocity=state.fall_speed,
     )
     state.letters.append(letter)
-
-
-def _ease_fall_speed(state: LetterInvadersState, dt: float):
-    """Bring the pace back toward the slow start, a little faster than hits raise it."""
-    if dt <= 0:
-        return
-    state.fall_speed = max(
-        state.FALL_SPEED,
-        state.fall_speed - state.SLOW_PER_SECOND * dt,
-    )
+    state.events.append(("spawned", char))
 
 
 def update_game(state: LetterInvadersState, dt: float):
     """Update game state by dt seconds."""
-    _ease_fall_speed(state, dt)
+    if dt < 0:
+        return
+    if state.celebrate_timer > 0:
+        state.celebrate_timer = max(0.0, state.celebrate_timer - dt)
     # Update radar sweep (oscillates between -π/2 and π/2)
     state.radar_angle += state.radar_speed * dt * state.radar_direction
     
@@ -174,13 +272,17 @@ def update_game(state: LetterInvadersState, dt: float):
             letter.scale = 1.0
         
         # Check if reached bottom margin (7% from bottom = y >= 0.93)
-        if letter.y >= 0.93:
+        if letter.y >= GROUND_Y:
+            # A letter on the ground is a mistake, counted once.
+            if not letter.landed:
+                letter.landed = True
+                record_mistake(state, "landed")
             # Stop falling and fade out gradually
             letter.alpha -= state.FADE_SPEED * dt
             if letter.alpha <= 0:
                 letters_to_remove.append(letter)
         else:
-            # Speed follows correct guesses, then eases off near the ground.
+            # Speed follows the tier, then eases off near the ground.
             letter.velocity = _descent_speed(state, letter.y)
             letter.y += letter.velocity * dt
     
@@ -288,13 +390,14 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
     # Case-insensitive matching
     char_upper = char.upper()
     
-    # Find all matching letters (not exploding)
-    matches = [
-        letter for letter in state.letters
-        if not letter.exploding and letter.char.upper() == char_upper
-    ]
+    # Find all matching letters still in the air
+    live = _live_letters(state)
+    matches = [letter for letter in live if letter.char.upper() == char_upper]
     
     if not matches:
+        # A wrong key is a mistake, but only when there is a letter to type.
+        if live:
+            record_mistake(state, "wrong")
         return False
     
     # Find lowest (highest y value)
@@ -304,9 +407,9 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
     target.exploding = True
     target.explosion_timer = state.EXPLOSION_DURATION
     
-    # A correct letter is the only thing that speeds the fall.
     state.score += 1
-    state.fall_speed = min(state.MAX_FALL_SPEED, state.fall_speed + state.SPEED_PER_HIT)
+    state.events.append(("hit", target.char))
+    record_correct(state)
     
     return True
 

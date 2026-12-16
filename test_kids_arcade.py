@@ -224,60 +224,144 @@ class TestLetterInvaders(unittest.TestCase):
         
         self.assertGreater(len(game.letters), 0)
 
-    def test_letters_start_very_slow(self):
-        """Letters barely move until the player types a correct one."""
+    def test_letters_start_slow_at_the_beginner_tier(self):
+        """Beginner starts at the slowest tier: one letter every five seconds."""
+        from kids_arcade import INVADER_TIERS, Letter, tier_fall_speed
         game = create_game(difficulty="beginner", seed=42)
+        self.assertEqual(game.tier, 0)
+        self.assertAlmostEqual(game.spawn_interval, 1.0 / INVADER_TIERS[0])
         game.spawn_timer = 999.0
-        from kids_arcade import Letter
         letter = Letter(char="A", x=0.5, y=0.1, velocity=game.fall_speed)
         game.letters = [letter]
         update_game(game, 1.0)
-        self.assertLess(letter.y - 0.1, 0.04)
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+        self.assertAlmostEqual(letter.y - 0.1, tier_fall_speed(0), places=6)
+        self.assertLess(letter.y - 0.1, 0.08)
 
-    def test_correct_letter_speeds_the_fall(self):
-        """Each correct letter speeds every letter still in the air."""
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
+
+class TestInvaderTiers(unittest.TestCase):
+    """Difficulty tiers: letters per second, graduated by a clean run."""
+
+    def _game(self, difficulty="beginner"):
         from kids_arcade import Letter
-        high = Letter(char="A", x=0.3, y=0.2, velocity=game.fall_speed)
-        low = Letter(char="B", x=0.7, y=0.4, velocity=game.fall_speed)
-        game.letters = [high, low]
+        game = create_game(difficulty=difficulty, seed=7)
+        game.spawn_timer = 999.0
+        game.letters = []
+        self.Letter = Letter
+        return game
+
+    def _type_clean(self, game, count):
+        for _ in range(count):
+            game.letters.append(self.Letter(char="Q", x=0.5, y=0.3, velocity=game.fall_speed))
+            self.assertTrue(type_letter(game, "q"))
+
+    def test_tiers_are_rising_rates_in_letters_per_second(self):
+        from kids_arcade import INVADER_FALL_SECONDS, INVADER_TIERS, tier_rate
+        self.assertEqual(INVADER_TIERS, (0.2, 0.33, 0.5, 0.75, 1.0, 1.5))
+        self.assertEqual(list(INVADER_TIERS), sorted(INVADER_TIERS))
+        self.assertEqual(len(INVADER_FALL_SECONDS), len(INVADER_TIERS))
+        self.assertEqual(list(INVADER_FALL_SECONDS), sorted(INVADER_FALL_SECONDS, reverse=True))
+        self.assertEqual(tier_rate(99), INVADER_TIERS[-1])
+        self.assertEqual(tier_rate(-3), INVADER_TIERS[0])
+
+    def test_starting_tier_follows_the_profile_difficulty(self):
+        from kids_arcade import INVADER_TIERS
+        self.assertEqual(create_game("beginner").tier, 0)
+        self.assertEqual(create_game("medium").tier, 2)
+        self.assertEqual(create_game("advanced").tier, 3)
+        self.assertEqual(create_game("unknown").tier, 0)
+        medium = create_game("medium")
+        self.assertAlmostEqual(medium.spawn_interval, 1.0 / INVADER_TIERS[2])
+
+    def test_spawn_rate_matches_the_tier(self):
+        """Over 20 seconds at 0.5 letters per second, about 10 letters arrive."""
+        game = create_game("medium", seed=3)
+        spawned = 0
+        for _ in range(200):
+            update_game(game, 0.1)
+            spawned += sum(1 for kind, _ in game.events if kind == "spawned")
+            game.events.clear()
+            for letter in game.letters:
+                letter.exploding = True  # keep the screen clear
+        self.assertIn(spawned, (10, 11))
+
+    def test_a_clean_run_graduates_to_the_next_tier(self):
+        from kids_arcade import TIER_RUN, drain_events, tier_progress
+        game = self._game()
+        self._type_clean(game, TIER_RUN - 1)
+        self.assertEqual(game.tier, 0)
+        self.assertEqual(tier_progress(game), (TIER_RUN - 1, TIER_RUN))
+        drain_events(game)
+        self._type_clean(game, 1)
+        self.assertEqual(game.tier, 1)
+        self.assertEqual(game.streak, 0)
+        self.assertGreater(game.celebrate_timer, 0)
+        self.assertIn(("graduated", 1), drain_events(game))
+        self.assertAlmostEqual(game.spawn_interval, 1 / 0.33)
+
+    def test_a_wrong_key_resets_the_run_without_demoting(self):
+        from kids_arcade import TIER_RUN
+        game = self._game("medium")
+        self._type_clean(game, TIER_RUN - 2)
+        game.letters.append(self.Letter(char="A", x=0.5, y=0.3, velocity=game.fall_speed))
+        self.assertFalse(type_letter(game, "z"))
+        self.assertEqual(game.streak, 0)
+        self.assertEqual(game.tier, 2)
+        self.assertEqual(game.mistakes, 1)
+
+    def test_a_wrong_key_with_an_empty_sky_is_not_a_mistake(self):
+        game = self._game()
+        self.assertFalse(type_letter(game, "z"))
+        self.assertEqual(game.mistakes, 0)
+
+    def test_a_letter_reaching_the_bottom_is_a_mistake_counted_once(self):
+        from kids_arcade import drain_events
+        game = self._game()
+        self._type_clean(game, 4)
+        letter = self.Letter(char="M", x=0.5, y=0.931, velocity=game.fall_speed)
+        game.letters.append(letter)
+        drain_events(game)
+        update_game(game, 0.2)
+        self.assertTrue(letter.landed)
+        self.assertEqual(game.streak, 0)
+        self.assertEqual(game.mistakes, 1)
+        update_game(game, 0.1)
+        self.assertEqual(game.mistakes, 1)
+        self.assertIn(("mistake", "landed"), drain_events(game))
+        # A landed letter can no longer be typed for points.
+        self.assertFalse(type_letter(game, "m"))
+
+    def test_the_top_tier_stays_put(self):
+        from kids_arcade import INVADER_TIERS, TIER_RUN, set_tier
+        game = self._game("advanced")
+        set_tier(game, len(INVADER_TIERS) - 1)
+        self._type_clean(game, TIER_RUN * 2)
+        self.assertEqual(game.tier, len(INVADER_TIERS) - 1)
+        self.assertEqual(game.streak, TIER_RUN)
+
+    def test_hits_and_spawns_are_reported_for_the_voice(self):
+        from kids_arcade import drain_events
+        game = create_game("beginner", seed=11)
         update_game(game, 0.05)
-        before = high.y - 0.2
-        type_letter(game, "B")
-        self.assertAlmostEqual(game.fall_speed, game.FALL_SPEED + game.SPEED_PER_HIT)
-        y_at_hit = high.y
-        update_game(game, 0.05)
-        self.assertGreater(high.y - y_at_hit, before * 1.5)
+        events = drain_events(game)
+        spawned = [value for kind, value in events if kind == "spawned"]
+        self.assertEqual(len(spawned), 1)
+        self.assertTrue(type_letter(game, spawned[0]))
+        self.assertIn(("hit", spawned[0]), drain_events(game))
+        self.assertEqual(drain_events(game), [])
 
-    def test_fall_speed_eases_back_a_little_faster_than_it_rises(self):
-        """A quiet second undoes more than one correct letter added."""
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
-        from kids_arcade import Letter
-        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
-        self.assertGreater(game.SLOW_PER_SECOND, game.SPEED_PER_HIT)
-        for _ in range(4):
-            game.letters.append(Letter(char="A", x=0.5, y=0.3, velocity=game.fall_speed))
-            type_letter(game, "A")
-        raised = game.fall_speed
-        update_game(game, 0.5)
-        self.assertAlmostEqual(
-            raised - game.fall_speed,
-            game.SLOW_PER_SECOND * 0.5,
-        )
-        self.assertLess(game.fall_speed, raised - game.SPEED_PER_HIT * 0.5)
-        update_game(game, 8.0)
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+    def test_new_letters_are_announced_only_at_calm_tiers(self):
+        from kids_arcade import announce_spawns, set_tier
+        game = self._game()
+        calm = []
+        for tier in range(6):
+            set_tier(game, tier)
+            calm.append(announce_spawns(game))
+        self.assertEqual(calm, [True, True, True, False, False, False])
 
-    def test_wrong_letter_does_not_speed_the_fall(self):
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
-        from kids_arcade import Letter
-        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
-        self.assertFalse(type_letter(game, "Z"))
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+    def test_letter_voice_text_uses_the_app_letter_phrases(self):
+        from kids_arcade import letter_voice_text
+        self.assertEqual(letter_voice_text("b"), "B")
+        self.assertEqual(letter_voice_text("Z"), "zee")
 
     def test_letters_ease_off_near_the_ground(self):
         """A letter close to the ground moves a little slower than one up high."""

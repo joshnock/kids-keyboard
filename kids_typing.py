@@ -794,6 +794,8 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         self.game = kids_arcade.create_game(difficulty=difficulty)
         self.last_update = GLib.get_monotonic_time()
         self.timer_id = None
+        # Called with kids_arcade events (spawned, hit, mistake, graduated).
+        self.on_events = None
         self.background_image = self._pick_background_image()
         self.set_hexpand(True)
         self.set_vexpand(True)
@@ -841,12 +843,22 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         self.last_update = now
         
         kids_arcade.update_game(self.game, dt)
+        self.flush_events()
         self.queue_draw()
         return True  # Keep timer running
     
     def type_letter(self, char):
         """Handle a typed letter."""
-        return kids_arcade.type_letter(self.game, char)
+        hit = kids_arcade.type_letter(self.game, char)
+        self.flush_events()
+        self.queue_draw()
+        return hit
+
+    def flush_events(self):
+        """Pass game events to the window: voices, sounds, the level-up cheer."""
+        events = kids_arcade.drain_events(self.game)
+        if events and self.on_events is not None:
+            self.on_events(events)
     
     def _draw(self, _area, ctx, width, height):
         """Draw the game."""
@@ -915,15 +927,15 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         ctx.set_source_rgba(0.0, 0.8, 0.7, 0.2)  # Teal translucent
         ctx.move_to(station_x, station_y)
         
-        # Arc from current angle back, using the same beam geometry.
-        for i in range(12):
+        # Arc from current angle back, out to the playfield edge like the beam.
+        for i in range(13):
             t = i / 12.0
             wedge_a = angle - wedge_angle * t
             _, _, far_x, far_y = kids_arcade.radar_beam_pixels(
                 wedge_a, width, playfield_height
             )
-            wedge_x = station_x + (far_x - station_x) * 0.72
-            wedge_y = station_y + (far_y - station_y) * 0.72
+            wedge_x = far_x
+            wedge_y = far_y
             ctx.line_to(wedge_x, wedge_y)
         ctx.close_path()
         ctx.fill()
@@ -959,6 +971,111 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         ctx.set_source_rgb(1.0, 1.0, 1.0)  # White
         ctx.move_to(width - extents.width - 20, 46)
         ctx.show_text(score_text)
+
+        self._draw_tier_hud(ctx, width)
+        if self.game.celebrate_timer > 0:
+            self._draw_level_up(ctx, width, height)
+
+    def _draw_tier_hud(self, ctx, width):
+        """Level name, a ladder of level dots, and one star per clean letter."""
+        streak, needed = kids_arcade.tier_progress(self.game)
+        tiers = len(kids_arcade.INVADER_TIERS)
+        top = kids_arcade.is_top_tier(self.game)
+        star_gap = 34
+        pill_w = max(needed * star_gap + 40, 360)
+        pill_h = 98
+        pill_x = (width - pill_w) / 2
+        pill_y = 10
+        ctx.save()
+        ctx.set_source_rgba(0.06, 0.08, 0.20, 0.78)
+        _round_rect(ctx, pill_x, pill_y, pill_w, pill_h, 26)
+        ctx.fill()
+        ctx.set_source_rgba(0.0, 0.95, 0.8, 0.9)
+        ctx.set_line_width(3)
+        _round_rect(ctx, pill_x, pill_y, pill_w, pill_h, 26)
+        ctx.stroke()
+
+        label = "Top Level!" if top else f"Level {self.game.tier + 1}"
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(34)
+        ext = ctx.text_extents(label)
+        dots_w = tiers * 18
+        group_w = ext.width + 18 + dots_w
+        text_x = (width - group_w) / 2
+        ctx.set_source_rgb(1.0, 0.92, 0.35)
+        ctx.move_to(text_x - ext.x_bearing, pill_y + 42)
+        ctx.show_text(label)
+        # Level ladder: one dot per tier, lit up to this one.
+        dot_x = text_x + ext.width + 18 + 7
+        for index in range(tiers):
+            lit = index <= self.game.tier
+            if lit:
+                ctx.set_source_rgba(1.0, 0.84, 0.0, 1.0)
+            else:
+                ctx.set_source_rgba(1, 1, 1, 0.28)
+            ctx.arc(dot_x + index * 18, pill_y + 30, 6.5 if lit else 5, 0, 2 * math.pi)
+            ctx.fill()
+
+        # Progress stars toward the next level.
+        row_w = needed * star_gap
+        start_x = (width - row_w) / 2 + star_gap / 2
+        for index in range(needed):
+            cx = start_x + index * star_gap
+            cy = pill_y + 72
+            if index < streak:
+                self._draw_star(ctx, cx, cy, 14, 6.5)
+            else:
+                ctx.save()
+                ctx.set_source_rgba(1, 1, 1, 0.35)
+                ctx.set_line_width(2)
+                for i in range(10):
+                    angle = math.pi / 2 + (i * 2 * math.pi / 10)
+                    radius = 12 if i % 2 == 0 else 5.5
+                    x = cx + radius * math.cos(angle)
+                    y = cy - radius * math.sin(angle)
+                    if i == 0:
+                        ctx.move_to(x, y)
+                    else:
+                        ctx.line_to(x, y)
+                ctx.close_path()
+                ctx.stroke()
+                ctx.restore()
+        ctx.restore()
+
+    def _draw_level_up(self, ctx, width, height):
+        """A short cheer: bouncing LEVEL UP and a ring of stars."""
+        total = kids_arcade.CELEBRATE_SECONDS
+        t = 1.0 - (self.game.celebrate_timer / total)
+        fade = 1.0 if t < 0.7 else max(0.0, (1.0 - t) / 0.3)
+        cx = width / 2
+        cy = height * 0.42
+        ctx.save()
+        ctx.set_source_rgba(0.0, 0.0, 0.0, 0.25 * fade)
+        ctx.paint()
+        for i in range(16):
+            angle = i * 2 * math.pi / 16 + t * 1.2
+            radius = 80 + t * min(width, height) * 0.42
+            sx = cx + radius * math.cos(angle)
+            sy = cy + radius * math.sin(angle) * 0.75
+            ctx.push_group()
+            self._draw_star(ctx, sx, sy, 22, 10)
+            ctx.pop_group_to_source()
+            ctx.paint_with_alpha(fade)
+        bounce = 1.0 + 0.18 * math.sin(min(1.0, t * 3.0) * math.pi)
+        ctx.translate(cx, cy)
+        ctx.scale(bounce, bounce)
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(112)
+        text = "LEVEL UP!"
+        ext = ctx.text_extents(text)
+        ctx.move_to(-ext.width / 2 - ext.x_bearing, -ext.height / 2 - ext.y_bearing)
+        ctx.text_path(text)
+        ctx.set_source_rgba(0.35, 0.10, 0.45, fade)
+        ctx.set_line_width(12)
+        ctx.stroke_preserve()
+        ctx.set_source_rgba(1.0, 0.86, 0.15, fade)
+        ctx.fill()
+        ctx.restore()
     
     def _draw_star(self, ctx, cx, cy, outer, inner):
         """Draw a 5-pointed star."""
@@ -2189,20 +2306,55 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_label("Arcade")
         self.back.set_visible(True)
         
-        # Get difficulty from profile
-        difficulty_map = {
-            "beginner": "beginner",
-            "medium": "medium",
-            "advanced": "advanced",
-        }
-        difficulty = difficulty_map.get(self.active_profile.difficulty, "beginner")
+        # The profile difficulty picks the letter casing and the starting tier.
+        difficulty = self.active_profile.difficulty
+        if difficulty not in kids_profiles.DIFFICULTIES:
+            difficulty = "beginner"
+        self._warm_letter_voices()
         
         # Reset and start game
         self.letter_invaders_widget.game = kids_arcade.create_game(difficulty=difficulty)
+        self.letter_invaders_widget.on_events = self._on_invader_events
         self.letter_invaders_widget.last_update = GLib.get_monotonic_time()
         self.letter_invaders_widget.start()
         
         self.stack.set_visible_child_name("letter_invaders")
+
+    def _warm_letter_voices(self):
+        """Make sure the A-Z Grok voice clips are fetched and decoded.
+
+        Both calls start background threads once and return at once, so the
+        game never waits. Without a key, or during an API outage, nothing is
+        downloaded and letters use cached clips or espeak instead.
+        """
+        speaker = getattr(self, "speaker", None)
+        for name in ("preload", "prefetch"):
+            method = getattr(speaker, name, None)
+            if method is not None:
+                try:
+                    method()
+                except Exception as exc:
+                    print(f"kids-typing: letter voices not warmed: {exc}", file=sys.stderr)
+
+    def _say_arcade_letter(self, char):
+        """Speak a letter through the Grok voice pipeline (cache, fallback, backoff)."""
+        speaker = getattr(self, "speaker", None)
+        if speaker is None or not char:
+            return
+        speaker.say(kids_arcade.letter_voice_text(char))
+
+    def _on_invader_events(self, events):
+        """Letter Invaders events: name new letters at calm tiers, the hit letter, and level ups."""
+        if self.mode != "letter_invaders":
+            return
+        game = self.letter_invaders_widget.game
+        for kind, value in events:
+            if kind == "spawned" and kids_arcade.announce_spawns(game):
+                self._say_arcade_letter(value)
+            elif kind == "hit":
+                self._say_arcade_letter(value)
+            elif kind == "graduated":
+                self._play_arcade_sound("pew_boom")
 
     def show_whack_a_mole(self):
         """Start Whack-a-Mole."""
