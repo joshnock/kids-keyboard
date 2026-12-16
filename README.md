@@ -160,7 +160,7 @@ When settings opens, it fills the box from the first place it finds a key:
 
 The running app looks in the other order: keyring, then the environment, then `~/.bashrc`. A key typed into settings is what the app uses after you save it. Playing clips that are already on disk does not need the key.
 
-The key is billed on the xAI team that created it. A spending limit on that team stops new downloads. The app says so once, keeps the toddler bar up, and retries. It does not switch that word to the robot voice.
+The key is billed on the xAI team that created it. A spending limit, a rejected key, a rate limit, or a network failure pauses new downloads for about 8 minutes and says so once. Saving a key in Settings clears that pause immediately. A toddler word whose voice is not cached plays a saved clip in another voice from this session, or any cached voice. If nothing is cached, espeak-ng (or espeak, or macOS say) speaks it. The loading bar does not stay up: after a few seconds the word is shown either way.
 
 ## How the sound works
 

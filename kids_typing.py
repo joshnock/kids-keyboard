@@ -12,9 +12,10 @@ new letter does not wait behind a long buffer or pile up after a stall.
 Startup loads a random ten voices and stays on a Grok Voice loading page
 until those letter and number clips are decoded. Toddler words stay out of
 that cache. Picking a word chooses one voice and loads that voice's word
-and letter sounds into memory before it speaks. Typing stays locked, with
-the letters dim and a progress bar under the word, until every one of
-those Grok clips is ready. The robot voice is not used for a toddler word.
+and letter sounds into memory before it speaks. The wait is short. If that
+voice has no clip, a cached take in another voice plays. If none is cached,
+espeak (or macOS say) speaks the word. With no local voice, the word is
+shown and play continues in silence.
 When the word is finished, its clips are dropped from memory.
 Space in toddler mode picks a new voice and says the displayed word again,
 without the progress bar. Holding that Space press for a second shows a
@@ -2144,19 +2145,22 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         if self.lesson is None or self.lesson.finished or self.hearing_word:
             return
+        voice = getattr(self.speaker, "word_voice", None) or voice
         if not self._word_audio_ready(voice):
             return
         self.preparing_word = False
         self._speak_word(voice)
 
     def _word_audio_ready(self, voice):
-        """Fake speakers have no clip cache. A real voice must be fully in memory."""
+        """Fake speakers have no clip cache. A fallback may speak without one."""
         ready = getattr(self.speaker, "phrases_ready", None)
         if ready is None:
             return True
         if not voice or self.lesson is None:
             return False
-        return ready(voice, word_voice_phrases(self.lesson.word))
+        if ready(voice, word_voice_phrases(self.lesson.word)):
+            return True
+        return bool(getattr(self.speaker, "word_fallback", False))
 
     def _speak_word(self, voice):
         """Play the current word in one voice. Typed letters use that voice."""
@@ -2181,7 +2185,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             on_done=self._word_heard,
             exclusive=True,
             voice=voice,
-            fallback=False,
+            fallback=bool(getattr(self.speaker, "word_fallback", False)),
         )
 
     def _word_heard(self):
@@ -2265,7 +2269,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         result = self.lesson.type_char(ch)
         if result is None:
             return
-        self.speaker.say(result["speech"], voice=self._landed_voice, fallback=False)
+        self.speaker.say(
+            result["speech"],
+            voice=self._landed_voice,
+            fallback=bool(getattr(self.speaker, "word_fallback", False)),
+        )
         self._render_toddler()
         if result["done"]:
             # Increment completed words

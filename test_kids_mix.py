@@ -12,12 +12,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kids_mix import (  # noqa: E402
     FRAME_SECONDS,
+    PREPARE_LIMIT,
     Speaker,
     VoiceMix,
     espeak_pcm,
     mix_frame,
     pace_wait,
     pcm_from_media,
+    say_pcm,
 )
 from kids_voice import VoiceRoster  # noqa: E402
 
@@ -550,7 +552,7 @@ class WordPrepareTests(unittest.TestCase):
         )
         self.assertEqual(events, ["dog"])
 
-    def test_a_missing_grok_clip_does_not_play_the_robot_voice(self):
+    def test_a_missing_grok_clip_finishes_and_can_use_the_robot_voice(self):
         from kids_logic import word_voice_phrases
 
         class Library:
@@ -578,9 +580,11 @@ class WordPrepareTests(unittest.TestCase):
             on_voices=lambda: events.append("voices"),
             on_done=lambda: events.append("done"),
         )
-        self.assertTrue(events)
-        self.assertTrue(all(event == "fetch" for event in events))
+        self.assertEqual(events[-2:], ["voices", "done"])
+        self.assertIn("fetch", events)
         self.assertEqual(spoken, [])
+        self.assertTrue(speaker.word_fallback)
+        self.assertEqual(speaker.word_voice, "eve")
         self.assertFalse(speaker.phrases_ready("eve", word_voice_phrases("cat")))
         speaker.say("C", voice="eve", fallback=False)
         self.assertEqual(mix.played, [])
@@ -590,6 +594,127 @@ class WordPrepareTests(unittest.TestCase):
         self.assertEqual(spoken, ["C"])
         self.assertEqual(mix.played, [b"\x09\x00"])
         self.assertNotIn(("eve", "C"), speaker._pcm_cache)
+
+    def test_a_failed_word_uses_a_session_voice_before_any_other_cache(self):
+        from kids_logic import word_voice_phrases
+
+        class Library:
+            enabled = True
+            billing = True
+
+            def __init__(self):
+                self.files = {
+                    ("ara", "cat"): "ara-cat.mp3",
+                    ("sal", "cat"): "sal-cat.mp3",
+                }
+
+            def cached(self, text, voice=None):
+                return self.files.get((voice, text))
+
+            def clip(self, text, voice=None):
+                raise AssertionError(f"downloaded {voice} {text}")
+
+        events = []
+        decoded = []
+        speaker, mix = self._speaker(Library(), decoded)
+        speaker.random_voice = lambda text, choose=None: "eve"
+        speaker.prepare_word(
+            "cat",
+            letters=word_voice_phrases("cat"),
+            on_voices=lambda: events.append("voices"),
+            on_done=lambda: events.append("done"),
+        )
+        self.assertEqual(events, ["voices", "done"])
+        self.assertEqual(speaker.word_voice, "ara")
+        self.assertIn("ara-cat.mp3", decoded)
+        self.assertNotIn("sal-cat.mp3", decoded)
+        speaker.say("cat", voice="ara", fallback=True)
+        self.assertEqual(mix.played, [b"\x01\x00"])
+
+    def test_a_failed_word_uses_any_cached_voice(self):
+        class Library:
+            enabled = True
+            billing = True
+
+            def cached(self, text, voice=None):
+                if (voice, text) == ("sal", "cat"):
+                    return "sal-cat.mp3"
+                return None
+
+            def clip(self, text, voice=None):
+                raise AssertionError(f"downloaded {voice} {text}")
+
+        speaker, _mix = self._speaker(Library(), [])
+        speaker.random_voice = lambda text, choose=None: "eve"
+        speaker.prepare_word("cat", on_done=lambda: None)
+        self.assertEqual(speaker.word_voice, "sal")
+        self.assertIn(("sal", "cat"), speaker._pcm_cache)
+
+    def test_no_cached_word_uses_local_speech_and_still_finishes(self):
+        class Library:
+            enabled = True
+            billing = True
+
+            def cached(self, text, voice=None):
+                return None
+
+            def clip(self, text, voice=None):
+                return None
+
+        spoken = []
+        events = []
+        speaker, mix = self._speaker(Library(), [])
+        speaker.speak = lambda text: spoken.append(text) or b"\x09\x00"
+        speaker.random_voice = lambda text, choose=None: "eve"
+        speaker.prepare_word(
+            "cat",
+            on_voices=lambda: events.append("voices"),
+            on_done=lambda: events.append("done"),
+        )
+        self.assertEqual(events, ["voices", "done"])
+        self.assertTrue(speaker.word_fallback)
+        speaker.say("cat", voice=speaker.word_voice, fallback=True)
+        self.assertEqual(spoken, ["cat"])
+        self.assertEqual(mix.played, [b"\x09\x00"])
+        speaker.speak = lambda text: b""
+        finished = []
+        speaker.say(
+            "dog",
+            voice="eve",
+            fallback=True,
+            on_done=lambda: finished.append("done"),
+        )
+        self.assertEqual(finished, ["done"])
+        self.assertEqual(mix.played, [b"\x09\x00"])
+
+    def test_prepare_stops_when_the_short_wait_is_over(self):
+        calls = []
+
+        class Library:
+            enabled = True
+            billing = False
+
+            def cached(self, text, voice=None):
+                return None
+
+            def clip(self, text, voice=None):
+                calls.append((voice, text))
+                return None
+
+        speaker, _mix = self._speaker(Library(), [])
+        now = {"t": 0.0}
+        speaker.synchronous = False
+        speaker._clock = lambda: now["t"]
+
+        def sleep(seconds):
+            now["t"] += seconds
+
+        speaker._sleep = sleep
+        speaker._prepare_generation = 1
+        ready = speaker._fill_phrases(["cat"], "eve", 1, None)
+        self.assertFalse(ready)
+        self.assertGreaterEqual(now["t"], PREPARE_LIMIT)
+        self.assertLess(len(calls), 8)
 
     def test_drop_phrases_forgets_the_finished_word_only(self):
         from kids_logic import word_voice_phrases
@@ -711,6 +836,11 @@ class DecodeTests(unittest.TestCase):
         pcm = espeak_pcm("A")
         self.assertGreater(len(pcm), 1000)
         self.assertEqual(len(pcm) % 2, 0)
+
+    def test_say_pcm_is_unused_off_macos(self):
+        if sys.platform == "darwin":
+            self.skipTest("say is the macOS synthesizer")
+        self.assertEqual(say_pcm("hi"), b"")
 
 
 if __name__ == "__main__":

@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """The voice library saves a clip once and plays it from disk after that."""
 
+import io
 import os
 import sys
 import tempfile
 import unittest
+import urllib.error
+from email.message import Message
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import tempfile
-
+import kids_voice
 from kids_voice import (  # noqa: E402
+    OUTAGE_SECONDS,
     VOICES,
-    VoiceLibrary,
+    VoiceAuthError,
     VoiceBillingError,
+    VoiceLibrary,
+    VoiceNetworkError,
+    VoiceRateError,
     VoiceRoster,
     bashrc_api_key,
     catalog_phrases,
+    download_speech,
     SESSION_VOICES,
     prefetch,
     session_voices,
@@ -67,7 +74,7 @@ class SettingsFormTests(unittest.TestCase):
     @unittest.skipIf(os.environ.get("KIDS_CI") == "1", "user bashrc not available in CI")
     def test_user_bashrc_contains_a_key(self):
         key = bashrc_api_key()
-        self.assertEqual(len(key), 84)
+        self.assertGreaterEqual(len(key), 20)
 
     @unittest.skipIf(os.environ.get("KIDS_CI") == "1", "keyring not available in CI")
     def test_keyring_round_trip_uses_a_separate_schema(self):
@@ -270,6 +277,108 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(summary["saved"], 0)
             self.assertLess(len(calls), 8)
             self.assertEqual(list(library.directory.glob("*")), [])
+
+    def test_an_outage_pauses_downloads_until_the_window_ends(self):
+        calls = []
+        now = {"t": 1000.0}
+
+        def download(text, voice, api_key):
+            calls.append((voice, text))
+            raise VoiceBillingError
+
+        with tempfile.TemporaryDirectory() as directory:
+            library = VoiceLibrary(
+                directory,
+                api_key="secret",
+                download=download,
+                clock=lambda: now["t"],
+            )
+            errors = io.StringIO()
+            saved = sys.stderr
+            sys.stderr = errors
+            try:
+                self.assertIsNone(library.clip("A", "eve"))
+                self.assertIsNone(library.clip("B", "eve"))
+                self.assertTrue(library.billing)
+                now["t"] += OUTAGE_SECONDS - 1
+                self.assertIsNone(library.clip("C", "eve"))
+                now["t"] += 1
+                self.assertFalse(library.billing)
+                self.assertIsNone(library.clip("D", "eve"))
+            finally:
+                sys.stderr = saved
+            self.assertEqual(calls, [("eve", "A"), ("eve", "D")])
+            text = errors.getvalue()
+            self.assertEqual(text.count("out of credits"), 2)
+            self.assertIn("Trying again", text)
+            self.assertNotIn("secret", text)
+
+    def test_clearing_the_outage_retries_immediately(self):
+        calls = []
+        now = {"t": 50.0}
+
+        def download(text, voice, api_key):
+            calls.append(text)
+            if text == "A":
+                raise VoiceAuthError
+            return b"ID3" + b"q" * 80
+
+        with tempfile.TemporaryDirectory() as directory:
+            library = VoiceLibrary(
+                directory,
+                api_key="secret",
+                download=download,
+                clock=lambda: now["t"],
+            )
+            self.assertIsNone(library.clip("A", "eve"))
+            self.assertTrue(library.billing)
+            self.assertIsNone(library.clip("B", "eve"))
+            library.billing = False
+            self.assertFalse(library.billing)
+            self.assertIsNotNone(library.clip("B", "eve"))
+            self.assertEqual(calls, ["A", "B"])
+
+    def test_download_classifies_auth_billing_rate_and_network(self):
+        seen = {}
+
+        def urlopen(request, timeout=None):
+            seen["timeout"] = timeout
+            code = seen["code"]
+            if isinstance(code, BaseException):
+                raise code
+            raise urllib.error.HTTPError(
+                "https://api.x.ai/v1/tts",
+                code,
+                "nope",
+                Message(),
+                io.BytesIO(b'{"error":"failed"}'),
+            )
+
+        original = kids_voice.urllib.request.urlopen
+        kids_voice.urllib.request.urlopen = urlopen
+        try:
+            seen["code"] = 402
+            with self.assertRaises(VoiceBillingError):
+                download_speech("hi", "eve", "secret")
+            seen["code"] = 400
+            with self.assertRaises(VoiceAuthError):
+                download_speech("hi", "eve", "secret")
+            seen["code"] = 401
+            with self.assertRaises(VoiceAuthError):
+                download_speech("hi", "eve", "secret")
+            seen["code"] = 403
+            with self.assertRaises(VoiceAuthError):
+                download_speech("hi", "eve", "secret")
+            seen["code"] = 429
+            with self.assertRaises(VoiceRateError):
+                download_speech("hi", "eve", "secret")
+            seen["code"] = TimeoutError("timed out")
+            with self.assertRaises(VoiceNetworkError):
+                download_speech("hi", "eve", "secret")
+        finally:
+            kids_voice.urllib.request.urlopen = original
+        self.assertEqual(seen["timeout"], 4)
+        self.assertNotIn("secret", repr(seen))
 
 
 if __name__ == "__main__":

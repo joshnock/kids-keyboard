@@ -6,7 +6,8 @@ and the stream stays a few frames ahead of the speakers so a new letter is
 not stuck behind a long buffer. Saved letter and number clips for the
 voices chosen at launch are decoded into memory when the window opens. A
 toddler word is decoded, with that voice's letter sounds, when the word
-is selected.
+is selected. If that download fails, a cached take in another voice is
+used, then the local robot voice, and the wait is capped.
 """
 
 import array
@@ -23,6 +24,8 @@ import time
 RATE = 48000
 FRAME = 480  # 10 ms, so a new letter joins on the next slice
 FRAME_SECONDS = FRAME / RATE
+# How long a toddler word may wait on the voice API before playing something else.
+PREPARE_LIMIT = 4.0
 # Audio already handed to the stream. More than this and a new letter waits.
 TARGET_AHEAD = 0.04
 # Full-scale clips summed at this gain stay off the rail, then tanh rounds the peak.
@@ -61,13 +64,23 @@ def pcm_from_media(path):
 
 
 def espeak_pcm(text):
-    """Render speech with espeak-ng and return mixable PCM. Empty on failure."""
-    if not text or not shutil.which("espeak-ng"):
+    """Render speech with espeak-ng, or espeak, and return mixable PCM."""
+    if not text:
         return b""
+    for command in ("espeak-ng", "espeak"):
+        if not shutil.which(command):
+            continue
+        pcm = _espeak_with(command, text)
+        if pcm:
+            return pcm
+    return b""
+
+
+def _espeak_with(command, text):
     with tempfile.TemporaryDirectory() as directory:
         wav = f"{directory}/say.wav"
         proc = subprocess.run(
-            ["espeak-ng", "-v", "en-us", "-s", "120", "-a", "180", "-w", wav, "--", text],
+            [command, "-v", "en-us", "-s", "120", "-a", "180", "-w", wav, "--", text],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -75,6 +88,28 @@ def espeak_pcm(text):
         if proc.returncode != 0:
             return b""
         return pcm_from_media(wav)
+
+
+def say_pcm(text):
+    """Render speech with macOS say. Empty on Linux and when say is missing."""
+    if sys.platform != "darwin" or not text or not shutil.which("say"):
+        return b""
+    with tempfile.TemporaryDirectory() as directory:
+        audio = f"{directory}/say.aiff"
+        proc = subprocess.run(
+            ["say", "-o", audio, "--", text],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if proc.returncode != 0:
+            return b""
+        return pcm_from_media(audio)
+
+
+def local_speech_pcm(text):
+    """The robot voice: espeak-ng, then espeak, then macOS say."""
+    return espeak_pcm(text) or say_pcm(text)
 
 
 def _soft_clip(sample):
@@ -365,13 +400,16 @@ class Speaker:
         )
         self.mix = mix or VoiceMix()
         self.decode = decode or pcm_from_media
-        self.speak = speak or espeak_pcm
+        self.speak = speak or local_speech_pcm
         self.dispatch = dispatch or _glib_dispatch
         self.synchronous = synchronous
+        self._clock = time.monotonic
+        self._sleep = time.sleep
         self._generation = 0
         self._pcm_cache = {}
         self._cache_lock = threading.Lock()
         self._said_fallback = False
+        self.word_fallback = False
         self._prefetch_started = False
         self._preload_started = False
         self._prepare_generation = 0
@@ -490,6 +528,7 @@ class Speaker:
     def prepare_word(self, text, letters=(), on_voices=None, on_done=None, on_fetch=None):
         """Fetch one voice of this word and that voice's letter sounds, then decode them."""
         text = text or ""
+        self.word_fallback = False
         self._prepare_generation += 1
         generation = self._prepare_generation
         phrases = _unique_phrases((text, *letters))
@@ -514,6 +553,7 @@ class Speaker:
         """Fetch and decode clips for the voice that is reading this word."""
         voice = (voice or "").strip().lower()
         phrases = _unique_phrases(phrases)
+        self.word_fallback = False
         if not voice or not phrases:
             if on_done is not None:
                 on_done()
@@ -552,22 +592,37 @@ class Speaker:
                 self._pcm_cache.pop((voice, phrase), None)
 
     def _prepare_word(self, phrases, voice, on_voices, on_done, generation, on_fetch=None):
-        if not self._fill_phrases(phrases, voice, generation, on_fetch):
+        filled = self._fill_phrases(phrases, voice, generation, on_fetch)
+        if generation != self._prepare_generation:
             return
+        if not filled:
+            self._accept_partial(phrases, voice)
+            if generation != self._prepare_generation:
+                return
         self._fire_prepare(on_voices, generation)
         self._fire_prepare(on_done, generation)
 
     def _warm_phrases(self, phrases, voice, on_done, generation, on_fetch=None):
-        if not self._fill_phrases(phrases, voice, generation, on_fetch):
+        filled = self._fill_phrases(phrases, voice, generation, on_fetch)
+        if generation != self._prepare_generation:
             return
+        if not filled:
+            self._accept_partial(phrases, voice)
+            if generation != self._prepare_generation:
+                return
         self._fire_prepare(on_done, generation)
 
     def _fill_phrases(self, phrases, voice, generation, on_fetch):
-        """Decode every clip into memory. Retry downloads until that is true."""
+        """Decode every clip into memory. Stop at the short wait, or on an outage."""
         told = False
+        started = self._clock()
         while generation == self._prepare_generation:
             if self.phrases_ready(voice, phrases):
                 return True
+            if self._clock() - started >= PREPARE_LIMIT:
+                return False
+            if getattr(self.library, "billing", False):
+                return False
             try:
                 self._fetch_phrases(phrases, voice)
                 if generation != self._prepare_generation:
@@ -583,6 +638,8 @@ class Speaker:
                 return False
             if self.phrases_ready(voice, phrases):
                 return True
+            if getattr(self.library, "billing", False):
+                return False
             if on_fetch is not None:
                 self._fire_prepare(on_fetch, generation)
             if not told:
@@ -594,18 +651,64 @@ class Speaker:
                 )
             if self.synchronous or not getattr(self.library, "enabled", False):
                 return False
+            if self._clock() - started >= PREPARE_LIMIT:
+                return False
             if not self._pause_prepare(generation):
                 return False
         return False
 
+    def _accept_partial(self, phrases, voice):
+        """Use a cached voice for this word, then let playback move on."""
+        word = phrases[0] if phrases else ""
+        chosen = self._fallback_voice(word, voice)
+        if chosen:
+            voice = chosen
+            self.word_voice = chosen
+        if voice and phrases:
+            self._decode_jobs([(phrase, voice) for phrase in phrases])
+        self.word_fallback = not self.phrases_ready(voice, phrases)
+
+    def _fallback_voice(self, word, chosen):
+        """Prefer this voice, then another session voice, then any cached voice."""
+        chosen = (chosen or "").strip().lower()
+        if word and self._clip_ready(chosen, word):
+            return chosen
+        if not word:
+            return chosen
+        for candidate in self._fallback_candidates(chosen):
+            if self._clip_ready(candidate, word):
+                return candidate
+        return chosen
+
+    def _clip_ready(self, voice, text):
+        if not voice or not text:
+            return False
+        with self._cache_lock:
+            if self._pcm_cache.get((voice, text)):
+                return True
+        cached = getattr(self.library, "cached", None)
+        if cached is None:
+            return False
+        return cached(text, voice) is not None
+
+    def _fallback_candidates(self, chosen):
+        from kids_voice import VOICES
+
+        ordered = []
+        roster = getattr(getattr(self, "roster", None), "voices", ())
+        for voice in list(roster) + list(VOICES):
+            voice = (voice or "").strip().lower()
+            if voice and voice != chosen and voice not in ordered:
+                ordered.append(voice)
+        return ordered
+
     def _pause_prepare(self, generation):
         """Wait before another download attempt, and stop if a new word started."""
-        delay = 5.0 if getattr(self.library, "billing", False) else 1.5
-        deadline = time.monotonic() + delay
-        while time.monotonic() < deadline:
+        deadline = self._clock() + 1.5
+        while self._clock() < deadline:
             if generation != self._prepare_generation:
                 return False
-            time.sleep(0.05)
+            self._sleep(0.05)
         return generation == self._prepare_generation
 
     def _fetch_phrases(self, phrases, voice):
