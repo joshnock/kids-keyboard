@@ -10,7 +10,7 @@
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
-Voice needs an xAI API key. See [Add your Grok API key](#add-your-grok-api-key). Without one, Infant mode falls back to the espeak-ng robot voice and Toddler mode will not start new words.
+Voice needs an xAI API key for new Grok clips. See [Add your Grok API key](#add-your-grok-api-key). Without one, Infant mode uses the espeak-ng robot voice. A toddler word still starts: a cached Grok clip plays when one exists, and otherwise espeak-ng, espeak, or macOS say speaks it.
 
 The application id is `kids.typing`, so the saved key and the voice cache keep their places. On Omarchy it is installed as **Kids Keyboard** and shows up in the menu.
 
@@ -84,13 +84,13 @@ The lesson is one word at a time, drawn from forty short words and shuffled each
 
 Each word appears with a **friendly picture** beside the letters: a cat beside `cat`, a sun beside `sun`. The pictures are kid-themed 280×280 pixel icons with cheerful colors and chunky outlines. They stay visible during the whole word (Listen, Your turn, and Yes!) and change with each new word.
 
-The app picks **one voice for that word**. It will not start until that voice can say all of these from real Grok audio, already decoded in memory:
+The app picks **one voice for that word** and asks it for:
 
 - the word itself
 - each letter in it (Z as “zee”)
 - the finished line, such as `T, cat`
 
-While those clips are still loading, the letters look dim and a warm bar sits under the word. Typing, Space, and Escape do nothing. The parent chord still works. If a download fails, the bar stays and the app retries in the background. Toddler mode never uses the robot voice.
+While those clips are still loading, the letters look dim and a warm bar sits under the word. Typing, Space, and Escape do nothing. The parent chord still works. The wait is only a few seconds. If the voice API fails, a cached clip of the word in another voice plays. If no voice has it cached, espeak-ng, espeak, or macOS say speaks it, and if none of those is installed the word is shown in silence.
 
 When the clips are ready, the app says the word. The prompt says **Listen**, and keys pressed during that announcement are ignored, including a key that is still held when the announcement ends.
 

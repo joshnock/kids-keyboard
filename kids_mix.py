@@ -624,7 +624,7 @@ class Speaker:
             if getattr(self.library, "billing", False):
                 return False
             try:
-                self._fetch_phrases(phrases, voice)
+                self._fetch_phrases(phrases, voice, started + PREPARE_LIMIT)
                 if generation != self._prepare_generation:
                     return False
                 if voice:
@@ -711,7 +711,7 @@ class Speaker:
             self._sleep(0.05)
         return generation == self._prepare_generation
 
-    def _fetch_phrases(self, phrases, voice):
+    def _fetch_phrases(self, phrases, voice, deadline=None):
         """Download any missing clips before playback asks for them."""
         if not voice or not getattr(self.library, "enabled", False):
             return
@@ -722,6 +722,8 @@ class Speaker:
             phrases,
             [voice],
             on_saved=self._saved_clip,
+            deadline=deadline,
+            clock=self._clock,
         )
 
     def _fire_prepare(self, callback, generation):

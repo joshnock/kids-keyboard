@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """The voice library saves a clip once and plays it from disk after that."""
 
+import http.client
 import io
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 from email.message import Message
@@ -379,6 +382,80 @@ class CatalogTests(unittest.TestCase):
             kids_voice.urllib.request.urlopen = original
         self.assertEqual(seen["timeout"], 4)
         self.assertNotIn("secret", repr(seen))
+
+    def test_a_truncated_response_pauses_downloads(self):
+        class Body:
+            def read(self):
+                raise http.client.IncompleteRead(b"partial")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        original = kids_voice.urllib.request.urlopen
+        kids_voice.urllib.request.urlopen = lambda request, timeout=None: Body()
+        try:
+            with self.assertRaises(VoiceNetworkError):
+                download_speech("hi", "eve", "secret")
+            with tempfile.TemporaryDirectory() as directory:
+                library = VoiceLibrary(
+                    directory,
+                    api_key="secret",
+                    download=download_speech,
+                )
+                self.assertIsNone(library.clip("hi", "eve"))
+                self.assertTrue(library.billing)
+        finally:
+            kids_voice.urllib.request.urlopen = original
+
+    def test_a_failure_from_the_old_key_does_not_pause_the_new_one(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def download(text, voice, api_key):
+            started.set()
+            self.assertTrue(release.wait(2))
+            raise VoiceAuthError
+
+        with tempfile.TemporaryDirectory() as directory:
+            library = VoiceLibrary(directory, api_key="old-key", download=download)
+            worker = threading.Thread(target=lambda: library.clip("A", "eve"))
+            worker.start()
+            self.assertTrue(started.wait(2))
+            library.api_key = "new-key"
+            library.billing = False
+            release.set()
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertFalse(library.billing)
+            self.assertEqual(library.api_key, "new-key")
+
+    def test_prefetch_returns_at_the_deadline_without_a_second_wave(self):
+        calls = []
+        gate = threading.Event()
+
+        def download(text, voice, api_key):
+            calls.append(text)
+            gate.wait(0.4)
+            raise VoiceNetworkError
+
+        with tempfile.TemporaryDirectory() as directory:
+            library = VoiceLibrary(directory, api_key="secret", download=download)
+            started = time.monotonic()
+            summary = prefetch(
+                library,
+                ["A", "B", "C", "D", "E"],
+                ["eve"],
+                workers=2,
+                deadline=started + 0.05,
+            )
+            elapsed = time.monotonic() - started
+            gate.set()
+        self.assertLess(elapsed, 0.3)
+        self.assertLessEqual(len(calls), 2)
+        self.assertEqual(summary["saved"], 0)
 
 
 if __name__ == "__main__":

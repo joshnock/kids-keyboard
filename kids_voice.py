@@ -8,6 +8,7 @@ few minutes, and saving a key clears that pause.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -17,7 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 API_URL = "https://api.x.ai/v1/tts"
@@ -277,7 +278,7 @@ def download_speech(text, voice, api_key, timeout=REQUEST_TIMEOUT):
     except urllib.error.HTTPError as exc:
         try:
             exc.read()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             pass
         finally:
             close = getattr(exc, "close", None)
@@ -290,7 +291,7 @@ def download_speech(text, voice, api_key, timeout=REQUEST_TIMEOUT):
         if exc.code == 429:
             raise VoiceRateError
         raise VoiceOutage
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         raise VoiceNetworkError
     if not _looks_like_audio(data):
         raise VoiceOutage
@@ -315,6 +316,7 @@ class VoiceLibrary:
         self._text_locks = {}
         self._outage_until = 0.0
         self._noted_until = 0.0
+        self._outage_generation = 0
         self._clock = clock or time.monotonic
         self._said_billing = False
 
@@ -333,15 +335,25 @@ class VoiceLibrary:
 
     def clear_outage(self):
         """Allow the next clip to call the API, and allow a new stderr line."""
-        self._outage_until = 0.0
-        self._noted_until = 0.0
-        self._said_billing = False
+        with self._guard:
+            self._outage_until = 0.0
+            self._noted_until = 0.0
+            self._said_billing = False
+            self._outage_generation += 1
 
-    def note_outage(self, reason="unavailable"):
-        """Pause downloads. Print one line until this window ends."""
+    def note_outage(self, reason="unavailable", generation=None, key=None):
+        """Pause downloads. Print one line until this window ends.
+
+        A failure from a request that started before the key changed, or
+        before Settings cleared the pause, does not start a new pause.
+        """
         if not isinstance(reason, str):
             reason = getattr(reason, "reason", "unavailable") or "unavailable"
         with self._guard:
+            if generation is not None and generation != self._outage_generation:
+                return
+            if key is not None and key != self.api_key:
+                return
             now = self._clock()
             if now >= self._noted_until:
                 print(outage_message(reason), file=sys.stderr)
@@ -386,10 +398,13 @@ class VoiceLibrary:
                 return found
             if self.billing:
                 return None
+            with self._guard:
+                generation = self._outage_generation
+                key = self.api_key
             try:
-                data = self.download(text, voice, self.api_key)
+                data = self.download(text, voice, key)
             except VoiceOutage as exc:
-                self.note_outage(exc)
+                self.note_outage(exc, generation=generation, key=key)
                 return None
             if not _looks_like_audio(data):
                 return None
@@ -515,11 +530,13 @@ class VoiceRoster:
         return voice
 
 
-def prefetch(library, phrases, voices, workers=4, on_saved=None):
+def prefetch(library, phrases, voices, workers=4, on_saved=None, deadline=None, clock=None):
     """Download any missing letter and word clip. Cached files are left alone.
 
     on_saved(voice, text) runs after a clip is written, so playback can
-    decode it before the first key asks for it.
+    decode it before the first key asks for it. deadline is a clock() time.
+    After it passes, queued downloads are not started and this returns
+    without waiting for requests that are already in flight.
     """
     skipped = 0
     missing = []
@@ -535,9 +552,12 @@ def prefetch(library, phrases, voices, workers=4, on_saved=None):
     saved = 0
     failed = []
     billing = False
+    clock = clock or time.monotonic
 
     def fetch(item):
         voice, text = item
+        if deadline is not None and clock() >= deadline:
+            return voice, text, "stopped"
         if library.billing:
             return voice, text, "stopped"
         stored = library.clip(text, voice) is not None
@@ -553,28 +573,48 @@ def prefetch(library, phrases, voices, workers=4, on_saved=None):
                 )
         return voice, text, stored
 
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(fetch, item) for item in missing]
-        done = 0
-        for future in as_completed(futures):
-            voice, text, ok = future.result()
-            done += 1
-            if ok is True:
-                saved += 1
-            elif ok == "billing":
-                billing = True
-            elif ok == "stopped":
-                billing = True
+    def record(future):
+        nonlocal saved, billing
+        voice, text, ok = future.result()
+        if ok is True:
+            saved += 1
+        elif ok == "billing":
+            billing = True
+        elif ok == "stopped":
+            billing = True
+        else:
+            failed.append((voice, text))
+            print(
+                f"kids-typing: could not store {voice} {text}",
+                file=sys.stderr,
+            )
+
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    futures = [pool.submit(fetch, item) for item in missing]
+    pending = set(futures)
+    done = 0
+    try:
+        while pending:
+            if deadline is not None:
+                remaining = deadline - clock()
+                if remaining <= 0:
+                    break
+                finished, pending = wait(
+                    pending, timeout=remaining, return_when=FIRST_COMPLETED
+                )
             else:
-                failed.append((voice, text))
-                print(
-                    f"kids-typing: could not store {voice} {text}",
-                    file=sys.stderr,
-                )
-            if not billing and (done == len(missing) or done % 25 == 0):
-                print(
-                    f"kids-typing: voice clips {done}/{len(missing)}",
-                    file=sys.stderr,
-                    flush=True,
-                )
+                finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+            if not finished:
+                break
+            for future in finished:
+                record(future)
+                done += 1
+                if not billing and (done == len(missing) or done % 25 == 0):
+                    print(
+                        f"kids-typing: voice clips {done}/{len(missing)}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+    finally:
+        pool.shutdown(wait=deadline is None, cancel_futures=True)
     return {"saved": saved, "skipped": skipped, "failed": failed, "billing": billing}
