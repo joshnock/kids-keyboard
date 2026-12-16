@@ -3,6 +3,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -303,4 +305,12 @@ class ProfileTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # CI calls this file directly. Also run the hint-keyboard renderer
+    # checks from here so they execute in that existing job.
+    if os.environ.get("KIDS_CI") == "1":
+        hint = subprocess.call(
+            [sys.executable, str(Path(__file__).with_name("test_hint_keyboard.py"))]
+        )
+        if hint != 0:
+            raise SystemExit(hint)
     unittest.main()

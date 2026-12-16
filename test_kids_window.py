@@ -1883,6 +1883,11 @@ if __name__ == "__main__":
         main_difficulty()
     elif "--arcade" in sys.argv:
         main_arcade()
+        # CI's arcade window step also runs the gallery and saved-difficulty
+        # checks. They need their own processes because GTK can run one app.
+        if os.environ.get("KIDS_CI") == "1":
+            for flag in ("--arcade-gallery", "--difficulty-persist"):
+                subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
     elif "--difficulty-persist" in sys.argv:
