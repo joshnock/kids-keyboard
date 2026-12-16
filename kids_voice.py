@@ -2,10 +2,13 @@
 
 The first time a phrase is needed, it is downloaded and stored under
 ~/.local/share/kids-typing/voices/. Later plays use that file. A missing
-key or a failed call returns nothing so the app can use espeak-ng.
+key or a failed call returns nothing so the app can use another cached
+voice or a local synthesizer. A failed call pauses new downloads for a
+few minutes, and saving a key clears that pause.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -15,15 +18,76 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 API_URL = "https://api.x.ai/v1/tts"
 DEFAULT_VOICE = "eve"
+# One short try. A failure pauses new calls instead of holding the loading bar.
+REQUEST_TIMEOUT = 4
+# Inside the 5–10 minute range. A saved key clears this immediately.
+OUTAGE_SECONDS = 8 * 60
 
 
-class VoiceBillingError(Exception):
+class VoiceOutage(Exception):
+    """The voice API should not be called again until the backoff ends."""
+
+    reason = "unavailable"
+
+
+class VoiceBillingError(VoiceOutage):
     """The API account has no credits left for speech."""
+
+    reason = "credits"
+
+
+class VoiceAuthError(VoiceOutage):
+    """The API key was rejected."""
+
+    reason = "auth"
+
+
+class VoiceRateError(VoiceOutage):
+    """The API asked us to slow down."""
+
+    reason = "rate"
+
+
+class VoiceNetworkError(VoiceOutage):
+    """The API could not be reached."""
+
+    reason = "network"
+
+
+def outage_message(reason):
+    """One stderr line for a backoff window. The credits line keeps its old wording."""
+    minutes = max(1, OUTAGE_SECONDS // 60)
+    later = f"Trying again in {minutes} minutes."
+    if reason == "credits":
+        return (
+            "kids-typing: voice downloads stopped because the API account is out of credits. "
+            + later
+        )
+    if reason == "auth":
+        return (
+            "kids-typing: voice downloads stopped because the API key was rejected. "
+            + later
+        )
+    if reason == "rate":
+        return (
+            "kids-typing: voice downloads stopped because the voice API is rate limiting. "
+            + later
+        )
+    if reason == "network":
+        return (
+            "kids-typing: voice downloads stopped because the voice API could not be reached. "
+            + later
+        )
+    return (
+        "kids-typing: voice downloads stopped because the voice API failed. " + later
+    )
+
+
 # Built-in voices from GET /v1/tts/voices. Playback rotates through these.
 VOICES = (
     "altair",
@@ -189,8 +253,12 @@ def write_stored_api_key(key, schema_name=SCHEMA_NAME):
         raise RuntimeError("the keyring did not store the key")
 
 
-def download_speech(text, voice, api_key):
-    """Return MP3 bytes from the xAI text-to-speech API, or None."""
+def download_speech(text, voice, api_key, timeout=REQUEST_TIMEOUT):
+    """Return MP3 bytes from the xAI text-to-speech API.
+
+    A rejected key, a billing limit, a rate limit, or a network failure
+    raises VoiceOutage. xAI answers a bad key with 400, not only 401.
+    """
     payload = json.dumps(
         {"text": text, "voice_id": voice, "language": "en"}
     ).encode()
@@ -204,39 +272,30 @@ def download_speech(text, voice, api_key):
         },
         method="POST",
     )
-    for attempt in range(3):
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read()
+    except urllib.error.HTTPError as exc:
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                data = response.read()
-        except urllib.error.HTTPError as exc:
-            try:
-                exc.read()
-            except OSError:
-                pass
-            if exc.code == 402:
-                raise VoiceBillingError
-            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            print(
-                f"kids-typing: voice API returned {exc.code} for {voice}",
-                file=sys.stderr,
-            )
-            return None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            if attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            print(f"kids-typing: voice API failed: {exc}", file=sys.stderr)
-            return None
-        if not _looks_like_audio(data):
-            print(
-                f"kids-typing: voice API did not return audio for {voice}",
-                file=sys.stderr,
-            )
-            return None
-        return data
-    return None
+            exc.read()
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            close = getattr(exc, "close", None)
+            if close is not None:
+                close()
+        if exc.code == 402:
+            raise VoiceBillingError
+        if exc.code in (400, 401, 403):
+            raise VoiceAuthError
+        if exc.code == 429:
+            raise VoiceRateError
+        raise VoiceOutage
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
+        raise VoiceNetworkError
+    if not _looks_like_audio(data):
+        raise VoiceOutage
+    return data
 
 
 def _looks_like_audio(data):
@@ -248,15 +307,59 @@ def _looks_like_audio(data):
 
 
 class VoiceLibrary:
-    def __init__(self, directory, api_key="", voice=DEFAULT_VOICE, download=None):
+    def __init__(self, directory, api_key="", voice=DEFAULT_VOICE, download=None, clock=None):
         self.directory = Path(directory)
         self.api_key = (api_key or "").strip()
         self.voice = (voice or DEFAULT_VOICE).strip() or DEFAULT_VOICE
         self.download = download or download_speech
         self._guard = threading.Lock()
         self._text_locks = {}
-        self.billing = False
+        self._outage_until = 0.0
+        self._noted_until = 0.0
+        self._outage_generation = 0
+        self._clock = clock or time.monotonic
         self._said_billing = False
+
+    @property
+    def billing(self):
+        """True while downloads are paused after an API failure."""
+        return self._clock() < self._outage_until
+
+    @billing.setter
+    def billing(self, value):
+        """Setting this false clears the pause, which is what Settings does."""
+        if value:
+            self.note_outage("credits")
+        else:
+            self.clear_outage()
+
+    def clear_outage(self):
+        """Allow the next clip to call the API, and allow a new stderr line."""
+        with self._guard:
+            self._outage_until = 0.0
+            self._noted_until = 0.0
+            self._said_billing = False
+            self._outage_generation += 1
+
+    def note_outage(self, reason="unavailable", generation=None, key=None):
+        """Pause downloads. Print one line until this window ends.
+
+        A failure from a request that started before the key changed, or
+        before Settings cleared the pause, does not start a new pause.
+        """
+        if not isinstance(reason, str):
+            reason = getattr(reason, "reason", "unavailable") or "unavailable"
+        with self._guard:
+            if generation is not None and generation != self._outage_generation:
+                return
+            if key is not None and key != self.api_key:
+                return
+            now = self._clock()
+            if now >= self._noted_until:
+                print(outage_message(reason), file=sys.stderr)
+                self._noted_until = now + OUTAGE_SECONDS
+            if now >= self._outage_until:
+                self._outage_until = now + OUTAGE_SECONDS
 
     def _lock_for(self, text, voice):
         key = f"{voice}\n{text}"
@@ -295,10 +398,13 @@ class VoiceLibrary:
                 return found
             if self.billing:
                 return None
+            with self._guard:
+                generation = self._outage_generation
+                key = self.api_key
             try:
-                data = self.download(text, voice, self.api_key)
-            except VoiceBillingError:
-                self._note_billing()
+                data = self.download(text, voice, key)
+            except VoiceOutage as exc:
+                self.note_outage(exc, generation=generation, key=key)
                 return None
             if not _looks_like_audio(data):
                 return None
@@ -314,16 +420,6 @@ class VoiceLibrary:
         slug = re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")[:40] or "clip"
         digest = hashlib.sha256(f"{voice}\n{text}".encode()).hexdigest()[:10]
         return self.directory / voice / f"{slug}-{digest}.mp3"
-
-    def _note_billing(self):
-        self.billing = True
-        if self._said_billing:
-            return
-        self._said_billing = True
-        print(
-            "kids-typing: voice downloads stopped because the API account is out of credits",
-            file=sys.stderr,
-        )
 
 
 def letter_phrases():
@@ -434,11 +530,13 @@ class VoiceRoster:
         return voice
 
 
-def prefetch(library, phrases, voices, workers=4, on_saved=None):
+def prefetch(library, phrases, voices, workers=4, on_saved=None, deadline=None, clock=None):
     """Download any missing letter and word clip. Cached files are left alone.
 
     on_saved(voice, text) runs after a clip is written, so playback can
-    decode it before the first key asks for it.
+    decode it before the first key asks for it. deadline is a clock() time.
+    After it passes, queued downloads are not started and this returns
+    without waiting for requests that are already in flight.
     """
     skipped = 0
     missing = []
@@ -454,9 +552,12 @@ def prefetch(library, phrases, voices, workers=4, on_saved=None):
     saved = 0
     failed = []
     billing = False
+    clock = clock or time.monotonic
 
     def fetch(item):
         voice, text = item
+        if deadline is not None and clock() >= deadline:
+            return voice, text, "stopped"
         if library.billing:
             return voice, text, "stopped"
         stored = library.clip(text, voice) is not None
@@ -472,28 +573,48 @@ def prefetch(library, phrases, voices, workers=4, on_saved=None):
                 )
         return voice, text, stored
 
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(fetch, item) for item in missing]
-        done = 0
-        for future in as_completed(futures):
-            voice, text, ok = future.result()
-            done += 1
-            if ok is True:
-                saved += 1
-            elif ok == "billing":
-                billing = True
-            elif ok == "stopped":
-                billing = True
+    def record(future):
+        nonlocal saved, billing
+        voice, text, ok = future.result()
+        if ok is True:
+            saved += 1
+        elif ok == "billing":
+            billing = True
+        elif ok == "stopped":
+            billing = True
+        else:
+            failed.append((voice, text))
+            print(
+                f"kids-typing: could not store {voice} {text}",
+                file=sys.stderr,
+            )
+
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    futures = [pool.submit(fetch, item) for item in missing]
+    pending = set(futures)
+    done = 0
+    try:
+        while pending:
+            if deadline is not None:
+                remaining = deadline - clock()
+                if remaining <= 0:
+                    break
+                finished, pending = wait(
+                    pending, timeout=remaining, return_when=FIRST_COMPLETED
+                )
             else:
-                failed.append((voice, text))
-                print(
-                    f"kids-typing: could not store {voice} {text}",
-                    file=sys.stderr,
-                )
-            if not billing and (done == len(missing) or done % 25 == 0):
-                print(
-                    f"kids-typing: voice clips {done}/{len(missing)}",
-                    file=sys.stderr,
-                    flush=True,
-                )
+                finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+            if not finished:
+                break
+            for future in finished:
+                record(future)
+                done += 1
+                if not billing and (done == len(missing) or done % 25 == 0):
+                    print(
+                        f"kids-typing: voice clips {done}/{len(missing)}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+    finally:
+        pool.shutdown(wait=deadline is None, cancel_futures=True)
     return {"saved": saved, "skipped": skipped, "failed": failed, "billing": billing}
