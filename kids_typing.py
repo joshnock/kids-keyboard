@@ -40,6 +40,14 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 
+try:
+    gi.require_version("Pango", "1.0")
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Pango, PangoCairo
+except (ValueError, ImportError):
+    Pango = None
+    PangoCairo = None
+
 import kids_voice
 import kids_profiles
 import kids_arcade
@@ -1098,7 +1106,7 @@ class LetterInvadersWidget(Gtk.DrawingArea):
 
 
 class WhackAMoleWidget(Gtk.DrawingArea):
-    """Whack-a-Mole. Placeholder drawings stand in until sprite files exist."""
+    """Whack-a-Mole with the garden art. Cairo placeholders stand in for missing files."""
 
     def __init__(self, difficulty="beginner"):
         super().__init__()
@@ -1117,7 +1125,7 @@ class WhackAMoleWidget(Gtk.DrawingArea):
             from gi.repository import GdkPixbuf
         except Exception:
             return sprites
-        for name in kids_arcade.WHACK_SPRITE_NAMES:
+        for name in kids_arcade.whack_sprite_names():
             path = kids_arcade.whack_sprite_path(name)
             if path is None:
                 continue
@@ -1147,135 +1155,157 @@ class WhackAMoleWidget(Gtk.DrawingArea):
     def type_letter(self, char):
         return kids_arcade.type_whack(self.game, char)
 
-    def _paint_sprite(self, ctx, pixbuf, x, y, width, height):
-        if pixbuf is None or width <= 0 or height <= 0:
+    def _paint_canvas(self, ctx, name, ox, oy, scale, alpha=1.0, src=None):
+        """Paint a sprite whose 1x canvas is 256 px wide at (ox, oy) and scale."""
+        pixbuf = self.sprites.get(name)
+        if pixbuf is None:
             return False
+        if src is None:
+            factor = pixbuf.get_width() / kids_arcade.WHACK_CANVAS
+        else:
+            factor = src
         ctx.save()
-        ctx.translate(x, y)
-        ctx.scale(width / pixbuf.get_width(), height / pixbuf.get_height())
+        ctx.translate(ox, oy)
+        ctx.scale(scale / factor, scale / factor)
         Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
-        ctx.paint()
+        ctx.get_source().set_filter(cairo.FILTER_GOOD)
+        if alpha >= 1.0:
+            ctx.paint()
+        else:
+            ctx.paint_with_alpha(max(0.0, alpha))
         ctx.restore()
         return True
+
+    def _draw_background(self, ctx, width, height):
+        pixbuf = self.sprites.get(f"backgrounds/{self.game.background}")
+        if pixbuf is None:
+            for name in kids_arcade.WHACK_BACKGROUNDS:
+                pixbuf = self.sprites.get(f"backgrounds/{name}")
+                if pixbuf is not None:
+                    break
+        if pixbuf is not None:
+            img_w = pixbuf.get_width()
+            img_h = pixbuf.get_height()
+            cover = max(width / img_w, height / img_h)
+            ctx.save()
+            ctx.translate((width - img_w * cover) / 2, (height - img_h * cover) / 2)
+            ctx.scale(cover, cover)
+            Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+            ctx.get_source().set_filter(cairo.FILTER_GOOD)
+            ctx.paint()
+            ctx.restore()
+            return
+        # Placeholder: sky over a lawn.
+        sky = cairo.LinearGradient(0, 0, 0, height)
+        sky.add_color_stop_rgb(0, 0.62, 0.84, 0.98)
+        sky.add_color_stop_rgb(0.36, 0.86, 0.95, 1.0)
+        sky.add_color_stop_rgb(0.37, 0.56, 0.82, 0.42)
+        sky.add_color_stop_rgb(1, 0.42, 0.70, 0.32)
+        ctx.set_source(sky)
+        ctx.paint()
 
     def _draw(self, _area, ctx, width, height):
         if width <= 0 or height <= 0:
             return
-        background = self.sprites.get("background")
-        if background is not None and self._paint_sprite(ctx, background, 0, 0, width, height):
-            ctx.set_source_rgba(0, 0, 0, 0.28)
-            ctx.paint()
-        else:
-            ctx.set_source_rgb(0.08, 0.10, 0.18)
-            ctx.paint()
-            ctx.set_source_rgba(1, 1, 1, 0.55)
-            star_rng = random.Random(7)
-            for _ in range(36):
-                ctx.arc(
-                    star_rng.uniform(0, width),
-                    star_rng.uniform(0, height * 0.9),
-                    star_rng.uniform(0.6, 1.6),
-                    0,
-                    2 * math.pi,
-                )
-                ctx.fill()
-
+        self._draw_background(ctx, width, height)
+        fit, off_x, off_y = kids_arcade.whack_view(width, height)
+        scale = kids_arcade.WHACK_SCALE * fit
         moles = {mole["hole"]: mole for mole in kids_arcade.get_moles_state(self.game)}
-        for index, (nx, ny) in enumerate(kids_arcade.WHACK_LAYOUT):
-            hx = nx * width
-            hy = ny * height
-            hole_w = width * 0.16
-            hole_h = max(18, height * 0.065)
+        origins = {}
+        for index in kids_arcade.whack_hole_order():
+            dx, dy = kids_arcade.WHACK_HOLE_PIXELS[index]
+            hx = off_x + dx * fit
+            hy = off_y + dy * fit
+            ox, oy = kids_arcade.whack_hole_origin(hx, hy, scale)
+            origins[index] = (ox, oy, hx, hy)
             mole = moles.get(index)
+            if not self._paint_canvas(ctx, "holes/hole_back", ox, oy, scale):
+                self._draw_placeholder_hole(ctx, hx, hy, scale)
             if mole is not None:
-                self._draw_mole(ctx, mole, hx, hy, hole_w, hole_h)
-            self._draw_hole(ctx, hx, hy, hole_w, hole_h)
+                if self._paint_canvas(ctx, mole["sprite"], ox, oy, scale):
+                    box = mole["letter_box"]
+                    if box is not None:
+                        self._draw_shirt_letter(ctx, mole["char"], box, ox, oy, scale)
+                else:
+                    self._draw_placeholder_mole(ctx, mole, hx, hy, scale)
+            self._paint_canvas(ctx, "holes/hole_front", ox, oy, scale)
+        # Effects go over every hole.
+        for index, mole in moles.items():
+            ox, oy, hx, hy = origins[index]
+            if mole["puff"] is not None:
+                self._draw_puff(ctx, mole["puff"], ox, oy, scale)
+            if mole["phase"] == "bonked":
+                self._draw_bonk(ctx, mole["bonk"], ox, oy, scale, hx, hy)
+        self._draw_score(ctx, width)
 
-        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        ctx.set_font_size(32)
-        score_text = f"{self.game.score}"
-        extents = ctx.text_extents(score_text)
-        self._draw_star(ctx, width - extents.width - 56, 36, 12, 6)
-        ctx.set_source_rgb(1, 1, 1)
-        ctx.move_to(width - extents.width - 20, 46)
-        ctx.show_text(score_text)
-
-    def _draw_hole(self, ctx, cx, cy, hole_w, hole_h):
-        sprite = self.sprites.get("hole")
-        if sprite is not None and self._paint_sprite(
-            ctx, sprite, cx - hole_w / 2, cy - hole_h / 2, hole_w, hole_h
-        ):
-            return
+    def _draw_shirt_letter(self, ctx, char, box, ox, oy, scale):
+        """The letter on the blank shirt: Nunito Black, ink #2C2416, centred by its ink."""
+        box_x, box_y, box_w, box_h = box
+        cx = ox + (box_x + box_w / 2) * scale
+        cy = oy + (box_y + box_h / 2) * scale
         ctx.save()
-        ctx.translate(cx, cy)
-        ctx.scale(hole_w / 2, hole_h / 2)
-        ctx.set_source_rgba(0.05, 0.04, 0.08, 0.95)
-        ctx.arc(0, 0, 1, 0, 2 * math.pi)
-        ctx.fill()
-        ctx.set_source_rgba(0.55, 0.38, 0.2, 0.95)
-        ctx.set_line_width(0.14)
-        ctx.arc(0, 0, 1, math.pi, 2 * math.pi)
-        ctx.stroke()
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        if PangoCairo is not None:
+            layout = PangoCairo.create_layout(ctx)
+            layout.set_text(char, -1)
+
+            def ink_width(size):
+                desc = Pango.FontDescription.from_string("Nunito Black")
+                desc.set_absolute_size(size * Pango.SCALE)
+                layout.set_font_description(desc)
+                return layout.get_pixel_extents()[0].width
+
+            ink_width(kids_arcade.whack_letter_size(char, box, scale, ink_width))
+            ink, _logical = layout.get_pixel_extents()
+            ctx.move_to(cx - ink.x - ink.width / 2, cy - ink.y - ink.height / 2)
+            PangoCairo.show_layout(ctx, layout)
+        else:
+            ctx.select_font_face("Nunito", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+
+            def ink_width(size):
+                ctx.set_font_size(size)
+                return ctx.text_extents(char).width
+
+            ink_width(kids_arcade.whack_letter_size(char, box, scale, ink_width))
+            ext = ctx.text_extents(char)
+            ctx.move_to(cx - ext.x_bearing - ext.width / 2, cy - ext.y_bearing - ext.height / 2)
+            ctx.show_text(char)
         ctx.restore()
 
-    def _draw_mole(self, ctx, mole, cx, cy, hole_w, hole_h):
-        pop = mole["pop"]
-        if pop <= 0 and mole["phase"] != "bonked":
+    def _draw_puff(self, ctx, frame, ox, oy, scale):
+        pixbuf = self.sprites.get("fx/dirt_puff_strip")
+        if pixbuf is None:
             return
-        body = hole_w * 0.62
-        # The hole is painted over the mole, so a fully risen shirt sits just
-        # above the rim and a low pop stays tucked inside the hole.
-        tucked = (1.0 - pop) * body * 0.9
+        frames = kids_arcade.WHACK_PUFF_FRAMES
+        factor = pixbuf.get_width() / (kids_arcade.WHACK_CANVAS * frames)
+        frame_w = kids_arcade.WHACK_CANVAS * scale
+        frame_h = (pixbuf.get_height() / factor) * scale
+        top = oy + kids_arcade.WHACK_PUFF_OFFSET_Y * scale
         ctx.save()
-        ctx.rectangle(cx - hole_w, cy - hole_h * 5.0, hole_w * 2, hole_h * 5.2)
+        ctx.rectangle(ox, top, frame_w, frame_h)
         ctx.clip()
-        ctx.translate(cx, cy - body * 0.38 + tucked)
-        if mole["phase"] == "bonked":
-            squash = 1.0 - 0.55 * min(1.0, mole["bonk"] * 2)
-            ctx.scale(1.2, squash)
-        sprite = self.sprites.get("mole")
-        if sprite is None or not self._paint_sprite(
-            ctx, sprite, -body / 2, -body * 0.95, body, body
-        ):
-            ctx.set_source_rgb(0.55, 0.36, 0.2)
-            ctx.arc(0, -body * 0.28, body * 0.38, 0, 2 * math.pi)
-            ctx.fill()
-            ctx.set_source_rgb(0.95, 0.45, 0.35)
-            ctx.rectangle(-body * 0.30, -body * 0.28, body * 0.60, body * 0.46)
-            ctx.fill()
-            ctx.set_source_rgb(1, 1, 1)
-            ctx.arc(-body * 0.12, -body * 0.4, body * 0.07, 0, 2 * math.pi)
-            ctx.arc(body * 0.12, -body * 0.4, body * 0.07, 0, 2 * math.pi)
-            ctx.fill()
-            ctx.set_source_rgb(0.15, 0.1, 0.08)
-            ctx.arc(-body * 0.12, -body * 0.39, body * 0.03, 0, 2 * math.pi)
-            ctx.arc(body * 0.12, -body * 0.39, body * 0.03, 0, 2 * math.pi)
-            ctx.fill()
-        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        ctx.set_font_size(body * 0.34)
-        ctx.set_source_rgb(1, 0.98, 0.94)
-        extents = ctx.text_extents(mole["char"])
-        ctx.move_to(
-            -extents.width / 2 - extents.x_bearing,
-            -body * 0.08 - extents.y_bearing - extents.height / 2,
-        )
-        ctx.show_text(mole["char"])
-        if mole["phase"] == "bonked":
-            self._draw_bonk(ctx, body, mole["bonk"])
+        ctx.translate(ox - frame * frame_w, top)
+        ctx.scale(scale / factor, scale / factor)
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+        ctx.get_source().set_filter(cairo.FILTER_GOOD)
+        ctx.paint()
         ctx.restore()
 
-    def _draw_bonk(self, ctx, body, progress):
-        sprite = self.sprites.get("bonk")
-        size = body * (0.7 + progress)
-        if sprite is not None and self._paint_sprite(
-            ctx, sprite, -size / 2, -body - size * 0.2, size, size
-        ):
+    def _draw_bonk(self, ctx, progress, ox, oy, scale, hx, hy):
+        """Stars burst about 20 px above the head, growing and fading."""
+        size = 0.6 + 0.25 * progress
+        canvas = kids_arcade.WHACK_CANVAS
+        star_cx = ox + 128 * scale
+        star_cy = oy + 20 * scale
+        star_ox = star_cx - canvas * size * scale / 2
+        star_oy = star_cy - canvas * size * scale / 2
+        if self._paint_canvas(ctx, "fx/bonk_stars", star_ox, star_oy, size * scale, alpha=1.0 - 0.6 * progress):
             return
         ctx.save()
-        ctx.translate(0, -body * 0.85)
-        ctx.set_source_rgba(1.0, 0.85, 0.2, 1.0 - progress * 0.4)
+        ctx.translate(star_cx, star_cy + 30 * scale)
+        ctx.set_source_rgba(1.0, 0.85, 0.2, 1.0 - progress * 0.5)
         spikes = 10
-        outer = body * (0.28 + progress * 0.25)
+        outer = (40 + progress * 30) * scale
         inner = outer * 0.45
         for i in range(spikes * 2):
             radius = outer if i % 2 == 0 else inner
@@ -1290,9 +1320,77 @@ class WhackAMoleWidget(Gtk.DrawingArea):
         ctx.fill()
         ctx.restore()
 
+    def _draw_placeholder_hole(self, ctx, hx, hy, scale):
+        ctx.save()
+        ctx.translate(hx, hy)
+        ctx.scale(100 * scale, 24 * scale)
+        ctx.set_source_rgba(0.55, 0.38, 0.2, 1.0)
+        ctx.arc(0, 0, 1.25, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.set_source_rgba(0.12, 0.08, 0.06, 1.0)
+        ctx.arc(0, 0, 1, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.restore()
+
+    def _draw_placeholder_mole(self, ctx, mole, hx, hy, scale):
+        pop = mole["pop"]
+        if pop <= 0 and mole["phase"] != "bonked":
+            return
+        body = 150 * scale
+        tucked = (1.0 - pop) * body * 0.9
+        ctx.save()
+        # Nothing shows below the hole's rim.
+        ctx.rectangle(hx - body, hy - body * 2.0, body * 2, body * 2.0)
+        ctx.clip()
+        ctx.translate(hx, hy - body * 0.15 + tucked)
+        if mole["phase"] == "bonked":
+            squash = 1.0 - 0.35 * min(1.0, mole["bonk"] * 2)
+            ctx.scale(1.12, squash)
+        ctx.set_source_rgb(0.55, 0.36, 0.2)
+        ctx.arc(0, -body * 0.62, body * 0.34, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.set_source_rgb(1, 1, 1)
+        _round_rect(ctx, -body * 0.36, -body * 0.42, body * 0.72, body * 0.62, body * 0.12)
+        ctx.fill()
+        ctx.set_source_rgb(1, 1, 1)
+        ctx.arc(-body * 0.12, -body * 0.70, body * 0.07, 0, 2 * math.pi)
+        ctx.arc(body * 0.12, -body * 0.70, body * 0.07, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.set_source_rgb(0.15, 0.1, 0.08)
+        ctx.arc(-body * 0.12, -body * 0.69, body * 0.03, 0, 2 * math.pi)
+        ctx.arc(body * 0.12, -body * 0.69, body * 0.03, 0, 2 * math.pi)
+        ctx.fill()
+        if mole["pose"] in ("up", "up_blink", "bonked"):
+            ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            ctx.set_font_size(body * 0.42)
+            ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+            extents = ctx.text_extents(mole["char"])
+            ctx.move_to(
+                -extents.width / 2 - extents.x_bearing,
+                -body * 0.11 - extents.y_bearing - extents.height / 2,
+            )
+            ctx.show_text(mole["char"])
+        ctx.restore()
+
+    def _draw_score(self, ctx, width):
+        """Score in a white pill so it reads on the bright garden."""
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(34)
+        score_text = f"{self.game.score}"
+        extents = ctx.text_extents(score_text)
+        pill_w = extents.width + 84
+        pill_x = width - pill_w - 18
+        ctx.set_source_rgba(1, 1, 1, 0.88)
+        _round_rect(ctx, pill_x, 14, pill_w, 52, 26)
+        ctx.fill()
+        self._draw_star(ctx, pill_x + 32, 40, 15, 7)
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        ctx.move_to(pill_x + 56 - extents.x_bearing, 40 - extents.y_bearing - extents.height / 2)
+        ctx.show_text(score_text)
+
     def _draw_star(self, ctx, cx, cy, outer, inner):
         ctx.save()
-        ctx.set_source_rgb(1.0, 0.84, 0.0)
+        ctx.set_source_rgb(1.0, 0.76, 0.0)
         for i in range(10):
             angle = math.pi / 2 + (i * 2 * math.pi / 10)
             radius = outer if i % 2 == 0 else inner

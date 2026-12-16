@@ -313,39 +313,119 @@ def type_letter(state: LetterInvadersState, char: str) -> bool:
 
 # Whack-a-Mole. Moles pop up, wear a letter, and duck home if nobody types it.
 # There is no fail state. Difficulty only changes how fast they appear.
-WHACK_SPRITE_NAMES = ("background", "hole", "mole", "bonk")
-WHACK_LAYOUT = (
-    (0.20, 0.46),
-    (0.50, 0.42),
-    (0.80, 0.46),
-    (0.30, 0.72),
-    (0.50, 0.76),
-    (0.70, 0.72),
+#
+# Layout is designed at 1280x800 with the art's 2x4 grid at scale 0.85.
+# Every sprite shares a 256x256 (1x) canvas whose hole opening centre is
+# WHACK_ANCHOR, so a hole at screen (hx, hy) draws at hx - 128s, hy - 206s.
+WHACK_DESIGN_SIZE = (1280, 800)
+WHACK_SCALE = 0.85
+WHACK_HOLE_PIXELS = (
+    (235, 480), (505, 480), (775, 480), (1045, 480),
+    (235, 710), (505, 710), (775, 710), (1045, 710),
 )
+WHACK_LAYOUT = tuple(
+    (x / WHACK_DESIGN_SIZE[0], y / WHACK_DESIGN_SIZE[1]) for x, y in WHACK_HOLE_PIXELS
+)
+WHACK_CANVAS = 256
+WHACK_ANCHOR = (128, 206)
+# Blank t-shirt boxes (x, y, w, h) at 1x, from the art's measurements.json.
+WHACK_LETTER_BOXES = {
+    "up": (67, 132, 122, 88),
+    "up_blink": (67, 132, 122, 88),
+    "bonked": (76, 144, 104, 77),
+}
+WHACK_LETTER_INK = (0x2C / 255, 0x24 / 255, 0x16 / 255)
+WHACK_LETTER_HEIGHT = 0.86  # Font size as a share of the box height
+WHACK_LETTER_MAX_WIDTH = 0.92  # W and M shrink to fit this share of the box width
+WHACK_SHIRTS = ("white", "pink", "sky", "mint", "lemon", "lilac")
+WHACK_BACKGROUNDS = ("bg_garden_day", "bg_veggie_patch", "bg_meadow_evening")
+WHACK_PUFF_FRAMES = 5
+WHACK_PUFF_OFFSET_Y = 102  # 1x; the puff frame's bottom sits on the front rim
 WHACK_PACE = {
     "beginner": {"interval": 2.6, "stay": 3.8, "max_up": 1},
     "medium": {"interval": 1.7, "stay": 2.6, "max_up": 2},
     "advanced": {"interval": 1.15, "stay": 1.8, "max_up": 3},
 }
-WHACK_RISE = 0.28
+WHACK_RISE = 0.36
 WHACK_DUCK = 0.32
-WHACK_BONK = 0.45
+WHACK_BONK = 0.7
+WHACK_BLINK_EVERY = 2.4
+WHACK_BLINK_LENGTH = 0.16
 
 
 def whack_pace(difficulty: str) -> dict:
     return WHACK_PACE.get(difficulty, WHACK_PACE["beginner"])
 
 
-def whack_sprite_path(name: str, root=None):
-    """A sprite file under assets/arcade/whack-a-mole, or None to draw a placeholder."""
-    if name not in WHACK_SPRITE_NAMES:
+def whack_asset_dir(root=None) -> Path:
+    if root is not None:
+        return Path(root)
+    return Path(__file__).resolve().parent / "assets" / "arcade" / "whack-a-mole"
+
+
+def whack_sprite_path(name: str, root=None, prefer_2x: bool = True):
+    """A runtime art file such as "moles/mole_up", or None to draw a placeholder.
+
+    The @2x file is used when it exists; the art asks for it above scale 0.75.
+    """
+    if not name or ".." in name or name.startswith("/"):
         return None
-    if root is None:
-        base = Path(__file__).resolve().parent / "assets" / "arcade" / "whack-a-mole"
-    else:
-        base = Path(root)
-    path = base / f"{name}.png"
-    return path if path.is_file() else None
+    base = whack_asset_dir(root)
+    folder = name.split("/", 1)[0]
+    suffix = ".jpg" if folder == "backgrounds" else ".png"
+    names = [f"{name}@2x{suffix}", f"{name}{suffix}"] if prefer_2x else [f"{name}{suffix}"]
+    if folder == "backgrounds":
+        names = [f"{name}.jpg", f"{name}.png"]
+    for candidate in names:
+        path = base / candidate
+        if path.is_file():
+            return path
+    return None
+
+
+def whack_sprite_names() -> List[str]:
+    """Every sprite the game can draw, relative to the asset folder."""
+    names = ["holes/hole_back", "holes/hole_front", "fx/dirt_puff_strip", "fx/bonk_stars"]
+    names += [f"moles/mole_{pose}" for pose in ("up", "up_blink", "peek", "duck", "bonked")]
+    names += [f"moles/mole_up_shirt_{shirt}" for shirt in WHACK_SHIRTS if shirt != "white"]
+    names += [f"backgrounds/{bg}" for bg in WHACK_BACKGROUNDS]
+    return names
+
+
+def whack_view(width: float, height: float):
+    """(scale, offset_x, offset_y) that fits the 1280x800 design into the widget."""
+    design_w, design_h = WHACK_DESIGN_SIZE
+    fit = min(width / design_w, height / design_h) if width > 0 and height > 0 else 1.0
+    return fit, (width - design_w * fit) / 2, (height - design_h * fit) / 2
+
+
+def whack_hole_origin(hx: float, hy: float, scale: float):
+    """Top-left of the sprite canvas for a hole whose opening centre is (hx, hy)."""
+    return hx - WHACK_ANCHOR[0] * scale, hy - WHACK_ANCHOR[1] * scale
+
+
+def whack_letter_box(pose: str):
+    """The 1x t-shirt box for a pose, or None when the shirt is below the rim."""
+    return WHACK_LETTER_BOXES.get(pose)
+
+
+def whack_letter_size(char: str, box, scale: float, ink_width_at) -> float:
+    """Font size for a shirt letter: 0.86 x box height, shrunk for W and M.
+
+    ink_width_at(size) measures the letter's ink width at a font size.
+    """
+    _x, _y, box_w, box_h = box
+    size = WHACK_LETTER_HEIGHT * box_h * scale
+    limit = WHACK_LETTER_MAX_WIDTH * box_w * scale
+    width = ink_width_at(size)
+    if width > limit > 0:
+        size *= limit / width
+    return size
+
+
+def whack_hole_order() -> List[int]:
+    """Back row first, so lower holes overlap the ones above them."""
+    return sorted(range(len(WHACK_LAYOUT)), key=lambda i: (WHACK_LAYOUT[i][1], WHACK_LAYOUT[i][0]))
 
 
 @dataclass
@@ -356,6 +436,7 @@ class Mole:
     phase: str = "rising"  # rising, up, ducking, bonked
     age: float = 0.0
     stay: float = 3.8
+    shirt: str = "white"
 
 
 @dataclass
@@ -366,12 +447,13 @@ class WhackState:
     difficulty: str = "beginner"
     spawn_timer: float = 0.35
     holes: int = field(default_factory=lambda: len(WHACK_LAYOUT))
+    background: str = WHACK_BACKGROUNDS[0]
     rng: random.Random = field(default_factory=random.Random)
     sound_rng: random.Random = field(default_factory=random.Random)
 
 
 def create_whack(difficulty: str = "beginner", seed: Optional[int] = None) -> WhackState:
-    """Create a new Whack-a-Mole game. Missed moles just go home."""
+    """Create a new Whack-a-Mole game with a random background. Missed moles just go home."""
     rng = random.Random(seed) if seed is not None else random.Random()
     sound_rng = random.Random(None if seed is None else seed + 104729)
     return WhackState(
@@ -379,6 +461,7 @@ def create_whack(difficulty: str = "beginner", seed: Optional[int] = None) -> Wh
         rng=rng,
         sound_rng=sound_rng,
         holes=len(WHACK_LAYOUT),
+        background=rng.choice(WHACK_BACKGROUNDS),
     )
 
 
@@ -412,6 +495,7 @@ def _spawn_mole(state: WhackState):
             char=char,
             hole=state.rng.choice(open_holes),
             stay=pace["stay"],
+            shirt=state.rng.choice(WHACK_SHIRTS),
         )
     )
 
@@ -481,6 +565,37 @@ def mole_pop(mole: Mole) -> float:
     return 0.0
 
 
+def mole_pose(mole: Mole) -> str:
+    """Which drawn pose shows now: duck, peek, up, up_blink or bonked."""
+    if mole.phase == "bonked":
+        return "bonked"
+    if mole.phase == "up":
+        if mole.shirt == "white" and (mole.age % WHACK_BLINK_EVERY) > WHACK_BLINK_EVERY - WHACK_BLINK_LENGTH:
+            return "up_blink"
+        return "up"
+    pop = mole_pop(mole)
+    if pop >= 0.5:
+        return "peek"
+    return "duck"
+
+
+def mole_sprite_name(pose: str, shirt: str = "white") -> str:
+    if pose == "up" and shirt != "white":
+        return f"moles/mole_up_shirt_{shirt}"
+    return f"moles/mole_{pose}"
+
+
+def dirt_puff_frame(mole: Mole) -> Optional[int]:
+    """Dirt puff frame while a mole pops out or ducks home, else None."""
+    if mole.phase == "rising" and WHACK_RISE:
+        progress = mole.age / WHACK_RISE
+    elif mole.phase == "ducking" and WHACK_DUCK:
+        progress = mole.age / WHACK_DUCK
+    else:
+        return None
+    return max(0, min(WHACK_PUFF_FRAMES - 1, int(progress * WHACK_PUFF_FRAMES)))
+
+
 def get_moles_state(state: WhackState) -> List[dict]:
     """Mole positions for drawing. x and y are hole centers, 0 to 1."""
     moles = []
@@ -488,11 +603,17 @@ def get_moles_state(state: WhackState) -> List[dict]:
         if not 0 <= mole.hole < len(WHACK_LAYOUT):
             continue
         x, y = WHACK_LAYOUT[mole.hole]
+        pose = mole_pose(mole)
         moles.append(
             {
                 "char": mole.char,
                 "hole": mole.hole,
                 "phase": mole.phase,
+                "pose": pose,
+                "sprite": mole_sprite_name(pose, mole.shirt),
+                "shirt": mole.shirt,
+                "letter_box": whack_letter_box(pose),
+                "puff": dirt_puff_frame(mole),
                 "pop": mole_pop(mole),
                 "bonk": min(1.0, mole.age / WHACK_BONK) if mole.phase == "bonked" else 0.0,
                 "x": x,

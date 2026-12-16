@@ -453,13 +453,80 @@ class TestWhackAMole(unittest.TestCase):
         from pathlib import Path
         from kids_arcade import whack_sprite_path
 
-        self.assertIsNone(whack_sprite_path("mole"))
-        self.assertIsNone(whack_sprite_path("not-a-sprite"))
         with tempfile.TemporaryDirectory() as directory:
-            art = Path(directory) / "mole.png"
+            self.assertIsNone(whack_sprite_path("moles/mole_up", directory))
+            self.assertIsNone(whack_sprite_path("../secret", directory))
+            moles = Path(directory) / "moles"
+            moles.mkdir()
+            art = moles / "mole_up.png"
             art.write_bytes(b"placeholder")
-            self.assertEqual(whack_sprite_path("mole", directory), art)
-            self.assertIsNone(whack_sprite_path("hole", directory))
+            self.assertEqual(whack_sprite_path("moles/mole_up", directory), art)
+            big = moles / "mole_up@2x.png"
+            big.write_bytes(b"placeholder")
+            self.assertEqual(whack_sprite_path("moles/mole_up", directory), big)
+            self.assertIsNone(whack_sprite_path("holes/hole_back", directory))
+
+    def test_shipped_art_covers_every_sprite(self):
+        from kids_arcade import whack_sprite_names, whack_sprite_path
+        missing = [name for name in whack_sprite_names() if whack_sprite_path(name) is None]
+        self.assertEqual(missing, [])
+
+    def test_grid_is_the_two_by_four_layout_at_scale_085(self):
+        from kids_arcade import (
+            WHACK_HOLE_PIXELS, WHACK_SCALE, whack_hole_origin, whack_hole_order, whack_view,
+        )
+        self.assertEqual(WHACK_SCALE, 0.85)
+        self.assertEqual(sorted({x for x, _ in WHACK_HOLE_PIXELS}), [235, 505, 775, 1045])
+        self.assertEqual(sorted({y for _, y in WHACK_HOLE_PIXELS}), [480, 710])
+        self.assertEqual(whack_view(1280, 800), (1.0, 0.0, 0.0))
+        self.assertEqual(whack_hole_origin(235, 480, 0.85), (235 - 128 * 0.85, 480 - 206 * 0.85))
+        order = whack_hole_order()
+        ys = [WHACK_HOLE_PIXELS[i][1] for i in order]
+        self.assertEqual(ys, sorted(ys))
+
+    def test_poses_and_letter_boxes(self):
+        from kids_arcade import (
+            Mole, WHACK_DUCK, WHACK_RISE, mole_pose, mole_sprite_name, whack_letter_box,
+        )
+        mole = Mole(char="B", hole=0, shirt="pink")
+        self.assertEqual(mole_pose(mole), "duck")
+        mole.age = WHACK_RISE * 0.7
+        self.assertEqual(mole_pose(mole), "peek")
+        mole.phase, mole.age = "up", 0.1
+        self.assertEqual(mole_pose(mole), "up")
+        self.assertEqual(mole_sprite_name("up", "pink"), "moles/mole_up_shirt_pink")
+        self.assertEqual(mole_sprite_name("up", "white"), "moles/mole_up")
+        mole.phase, mole.age = "ducking", WHACK_DUCK * 0.8
+        self.assertEqual(mole_pose(mole), "duck")
+        mole.phase = "bonked"
+        self.assertEqual(mole_pose(mole), "bonked")
+        self.assertEqual(whack_letter_box("up"), (67, 132, 122, 88))
+        self.assertEqual(whack_letter_box("bonked"), (76, 144, 104, 77))
+        self.assertIsNone(whack_letter_box("peek"))
+        self.assertIsNone(whack_letter_box("duck"))
+
+    def test_letter_size_is_086_of_the_box_and_wide_letters_shrink(self):
+        from kids_arcade import whack_letter_size
+        box = (67, 132, 122, 88)
+        narrow = whack_letter_size("I", box, 1.0, lambda size: size * 0.3)
+        self.assertAlmostEqual(narrow, 0.86 * 88)
+        wide = whack_letter_size("W", box, 1.0, lambda size: size * 1.9)
+        self.assertAlmostEqual(wide * 1.9, 0.92 * 122)
+
+    def test_each_pop_gets_a_shirt_and_each_game_a_background(self):
+        from kids_arcade import WHACK_BACKGROUNDS, WHACK_SHIRTS, create_whack, update_whack
+        shirts = set()
+        backgrounds = set()
+        for seed in range(30):
+            game = create_whack("advanced", seed=seed)
+            backgrounds.add(game.background)
+            game.spawn_timer = 0
+            for _ in range(20):
+                update_whack(game, 0.5)
+                shirts.update(mole.shirt for mole in game.moles)
+        self.assertTrue(shirts <= set(WHACK_SHIRTS))
+        self.assertGreaterEqual(len(shirts), 4)
+        self.assertEqual(backgrounds, set(WHACK_BACKGROUNDS))
 
 
 if __name__ == "__main__":
