@@ -260,9 +260,16 @@ button.mode .mode-sub { color: #8a7260; }
 }
 .arcade-game-tile {
   background-color: #9b87f5;
-  border-radius: 24px;
-  padding: 20px;
-  cursor: pointer;
+  border-radius: 28px;
+  padding: 16px;
+  border: 8px solid transparent;
+  min-width: 240px;
+}
+.arcade-game-tile.selected {
+  border-color: #ffe14a;
+  background-color: #fff6cc;
+  box-shadow: 0 0 0 8px #ffb703, 0 0 36px 14px rgba(255, 196, 40, 0.95);
+  transform: scale(1.08);
 }
 .arcade-game-visual {
   background-color: #e9e3ff;
@@ -889,30 +896,26 @@ class LetterInvadersWidget(Gtk.DrawingArea):
         ctx.rectangle(0, 0, width, playfield_height)
         ctx.clip()
         
-        # Radar station at bottom center
-        station_x = width / 2
-        station_y = playfield_height  # At the bottom of playfield
-        
-        # Draw radar sweep from station (fans upward 180°)
+        # Same normalized angle as the glow test, long enough to hit the corners.
         angle = self.game.radar_angle  # -π/2 to π/2
-        
-        # Calculate beam endpoint (note: angle 0 = straight up, positive = right)
-        beam_length = playfield_height * 1.2
-        # Convert angle to screen coordinates (up is negative Y)
-        end_x = station_x + beam_length * math.sin(angle)
-        end_y = station_y - beam_length * math.cos(angle)
+        station_x, station_y, end_x, end_y = kids_arcade.radar_beam_pixels(
+            angle, width, playfield_height
+        )
         
         # Draw trailing wedge (~20 degrees behind beam)
         wedge_angle = math.radians(20) * self.game.radar_direction
         ctx.set_source_rgba(0.0, 0.8, 0.7, 0.2)  # Teal translucent
         ctx.move_to(station_x, station_y)
         
-        # Arc from current angle back
+        # Arc from current angle back, using the same beam geometry.
         for i in range(12):
             t = i / 12.0
             wedge_a = angle - wedge_angle * t
-            wedge_x = station_x + (playfield_height * 0.9) * math.sin(wedge_a)
-            wedge_y = station_y - (playfield_height * 0.9) * math.cos(wedge_a)
+            _, _, far_x, far_y = kids_arcade.radar_beam_pixels(
+                wedge_a, width, playfield_height
+            )
+            wedge_x = station_x + (far_x - station_x) * 0.72
+            wedge_y = station_y + (far_y - station_y) * 0.72
             ctx.line_to(wedge_x, wedge_y)
         ctx.close_path()
         ctx.fill()
@@ -1094,6 +1097,216 @@ class LetterInvadersWidget(Gtk.DrawingArea):
             ctx.fill()
 
 
+class WhackAMoleWidget(Gtk.DrawingArea):
+    """Whack-a-Mole. Placeholder drawings stand in until sprite files exist."""
+
+    def __init__(self, difficulty="beginner"):
+        super().__init__()
+        self.game = kids_arcade.create_whack(difficulty=difficulty)
+        self.last_update = GLib.get_monotonic_time()
+        self.timer_id = None
+        self.sprites = self._load_sprites()
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        self.set_draw_func(self._draw)
+
+    def _load_sprites(self):
+        """Load art from assets/arcade/whack-a-mole when those files exist."""
+        sprites = {}
+        try:
+            from gi.repository import GdkPixbuf
+        except Exception:
+            return sprites
+        for name in kids_arcade.WHACK_SPRITE_NAMES:
+            path = kids_arcade.whack_sprite_path(name)
+            if path is None:
+                continue
+            try:
+                sprites[name] = GdkPixbuf.Pixbuf.new_from_file(str(path))
+            except Exception:
+                continue
+        return sprites
+
+    def start(self):
+        if self.timer_id is None:
+            self.timer_id = GLib.timeout_add(33, self._on_timer)
+
+    def stop(self):
+        if self.timer_id is not None:
+            GLib.source_remove(self.timer_id)
+            self.timer_id = None
+
+    def _on_timer(self):
+        now = GLib.get_monotonic_time()
+        dt = (now - self.last_update) / 1_000_000.0
+        self.last_update = now
+        kids_arcade.update_whack(self.game, dt)
+        self.queue_draw()
+        return True
+
+    def type_letter(self, char):
+        return kids_arcade.type_whack(self.game, char)
+
+    def _paint_sprite(self, ctx, pixbuf, x, y, width, height):
+        if pixbuf is None or width <= 0 or height <= 0:
+            return False
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(width / pixbuf.get_width(), height / pixbuf.get_height())
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+        ctx.paint()
+        ctx.restore()
+        return True
+
+    def _draw(self, _area, ctx, width, height):
+        if width <= 0 or height <= 0:
+            return
+        background = self.sprites.get("background")
+        if background is not None and self._paint_sprite(ctx, background, 0, 0, width, height):
+            ctx.set_source_rgba(0, 0, 0, 0.28)
+            ctx.paint()
+        else:
+            ctx.set_source_rgb(0.08, 0.10, 0.18)
+            ctx.paint()
+            ctx.set_source_rgba(1, 1, 1, 0.55)
+            star_rng = random.Random(7)
+            for _ in range(36):
+                ctx.arc(
+                    star_rng.uniform(0, width),
+                    star_rng.uniform(0, height * 0.9),
+                    star_rng.uniform(0.6, 1.6),
+                    0,
+                    2 * math.pi,
+                )
+                ctx.fill()
+
+        moles = {mole["hole"]: mole for mole in kids_arcade.get_moles_state(self.game)}
+        for index, (nx, ny) in enumerate(kids_arcade.WHACK_LAYOUT):
+            hx = nx * width
+            hy = ny * height
+            hole_w = width * 0.16
+            hole_h = max(18, height * 0.065)
+            mole = moles.get(index)
+            if mole is not None:
+                self._draw_mole(ctx, mole, hx, hy, hole_w, hole_h)
+            self._draw_hole(ctx, hx, hy, hole_w, hole_h)
+
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(32)
+        score_text = f"{self.game.score}"
+        extents = ctx.text_extents(score_text)
+        self._draw_star(ctx, width - extents.width - 56, 36, 12, 6)
+        ctx.set_source_rgb(1, 1, 1)
+        ctx.move_to(width - extents.width - 20, 46)
+        ctx.show_text(score_text)
+
+    def _draw_hole(self, ctx, cx, cy, hole_w, hole_h):
+        sprite = self.sprites.get("hole")
+        if sprite is not None and self._paint_sprite(
+            ctx, sprite, cx - hole_w / 2, cy - hole_h / 2, hole_w, hole_h
+        ):
+            return
+        ctx.save()
+        ctx.translate(cx, cy)
+        ctx.scale(hole_w / 2, hole_h / 2)
+        ctx.set_source_rgba(0.05, 0.04, 0.08, 0.95)
+        ctx.arc(0, 0, 1, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.set_source_rgba(0.55, 0.38, 0.2, 0.95)
+        ctx.set_line_width(0.14)
+        ctx.arc(0, 0, 1, math.pi, 2 * math.pi)
+        ctx.stroke()
+        ctx.restore()
+
+    def _draw_mole(self, ctx, mole, cx, cy, hole_w, hole_h):
+        pop = mole["pop"]
+        if pop <= 0 and mole["phase"] != "bonked":
+            return
+        body = hole_w * 0.62
+        # The hole is painted over the mole, so a fully risen shirt sits just
+        # above the rim and a low pop stays tucked inside the hole.
+        tucked = (1.0 - pop) * body * 0.9
+        ctx.save()
+        ctx.rectangle(cx - hole_w, cy - hole_h * 5.0, hole_w * 2, hole_h * 5.2)
+        ctx.clip()
+        ctx.translate(cx, cy - body * 0.38 + tucked)
+        if mole["phase"] == "bonked":
+            squash = 1.0 - 0.55 * min(1.0, mole["bonk"] * 2)
+            ctx.scale(1.2, squash)
+        sprite = self.sprites.get("mole")
+        if sprite is None or not self._paint_sprite(
+            ctx, sprite, -body / 2, -body * 0.95, body, body
+        ):
+            ctx.set_source_rgb(0.55, 0.36, 0.2)
+            ctx.arc(0, -body * 0.28, body * 0.38, 0, 2 * math.pi)
+            ctx.fill()
+            ctx.set_source_rgb(0.95, 0.45, 0.35)
+            ctx.rectangle(-body * 0.30, -body * 0.28, body * 0.60, body * 0.46)
+            ctx.fill()
+            ctx.set_source_rgb(1, 1, 1)
+            ctx.arc(-body * 0.12, -body * 0.4, body * 0.07, 0, 2 * math.pi)
+            ctx.arc(body * 0.12, -body * 0.4, body * 0.07, 0, 2 * math.pi)
+            ctx.fill()
+            ctx.set_source_rgb(0.15, 0.1, 0.08)
+            ctx.arc(-body * 0.12, -body * 0.39, body * 0.03, 0, 2 * math.pi)
+            ctx.arc(body * 0.12, -body * 0.39, body * 0.03, 0, 2 * math.pi)
+            ctx.fill()
+        ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(body * 0.34)
+        ctx.set_source_rgb(1, 0.98, 0.94)
+        extents = ctx.text_extents(mole["char"])
+        ctx.move_to(
+            -extents.width / 2 - extents.x_bearing,
+            -body * 0.08 - extents.y_bearing - extents.height / 2,
+        )
+        ctx.show_text(mole["char"])
+        if mole["phase"] == "bonked":
+            self._draw_bonk(ctx, body, mole["bonk"])
+        ctx.restore()
+
+    def _draw_bonk(self, ctx, body, progress):
+        sprite = self.sprites.get("bonk")
+        size = body * (0.7 + progress)
+        if sprite is not None and self._paint_sprite(
+            ctx, sprite, -size / 2, -body - size * 0.2, size, size
+        ):
+            return
+        ctx.save()
+        ctx.translate(0, -body * 0.85)
+        ctx.set_source_rgba(1.0, 0.85, 0.2, 1.0 - progress * 0.4)
+        spikes = 10
+        outer = body * (0.28 + progress * 0.25)
+        inner = outer * 0.45
+        for i in range(spikes * 2):
+            radius = outer if i % 2 == 0 else inner
+            angle = -math.pi / 2 + i * math.pi / spikes
+            x = radius * math.cos(angle)
+            y = radius * math.sin(angle)
+            if i == 0:
+                ctx.move_to(x, y)
+            else:
+                ctx.line_to(x, y)
+        ctx.close_path()
+        ctx.fill()
+        ctx.restore()
+
+    def _draw_star(self, ctx, cx, cy, outer, inner):
+        ctx.save()
+        ctx.set_source_rgb(1.0, 0.84, 0.0)
+        for i in range(10):
+            angle = math.pi / 2 + (i * 2 * math.pi / 10)
+            radius = outer if i % 2 == 0 else inner
+            x = cx + radius * math.cos(angle)
+            y = cy - radius * math.sin(angle)
+            if i == 0:
+                ctx.move_to(x, y)
+            else:
+                ctx.line_to(x, y)
+        ctx.close_path()
+        ctx.fill()
+        ctx.restore()
+
+
 class KidsWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Kids Keyboard")
@@ -1143,7 +1356,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.profile_rows = []
         self.celebration_timer = 0
         self.selected_mode = 1  # 0=infant, 1=toddler, 2=arcade
-        self.selected_difficulty = 0  # Index into DIFFICULTIES
+        try:
+            self.selected_difficulty = kids_profiles.DIFFICULTIES.index(
+                self.active_profile.difficulty
+            )
+        except (ValueError, AttributeError):
+            self.selected_difficulty = 0
         self.home_focus = "mode"  # "mode" or "difficulty"
         self.difficulty_tiles = []
         self.display_letters = []  # Cased letters for current word
@@ -1160,6 +1378,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._toddler_page(), "toddler")
         self.stack.add_named(self._arcade_page(), "arcade")
         self.stack.add_named(self._letter_invaders_page(), "letter_invaders")
+        self.stack.add_named(self._whack_page(), "whack_a_mole")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
 
@@ -1608,55 +1827,109 @@ class KidsWindow(Gtk.ApplicationWindow):
         return self.toddler_page_box
     
     def _arcade_page(self):
-        """Arcade page with game selection list."""
+        """Arcade gallery. One shared highlight, and a click starts that game."""
         page = self._centered(6)
         page.set_margin_bottom(70)
-        
-        # Title
+
         title = Gtk.Label(label="Arcade Games")
         title.add_css_class("arcade-title")
         page.append(title)
-        
-        # Game tiles container
-        self.arcade_games_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+
+        self.arcade_games_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=36)
         self.arcade_games_box.set_halign(Gtk.Align.CENTER)
-        
-        # Letter Invaders tile
-        self.letter_invaders_tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self.letter_invaders_tile.add_css_class("arcade-game-tile")
-        self.letter_invaders_tile.set_size_request(300, 300)
-        
-        # Game icon/visual
-        game_visual = Gtk.Box()
-        game_visual.add_css_class("arcade-game-visual")
-        game_visual.set_vexpand(True)
-        game_icon = Gtk.Label(label="🎯")
-        game_icon.add_css_class("arcade-game-icon")
-        game_visual.append(game_icon)
-        
-        # Game title
-        game_title = Gtk.Label(label="Letter Invaders")
-        game_title.add_css_class("arcade-game-title")
-        
-        # Game description
-        game_desc = Gtk.Label(label="Type falling letters before they reach the bottom!")
-        game_desc.add_css_class("arcade-game-desc")
-        game_desc.set_wrap(True)
-        game_desc.set_max_width_chars(30)
-        
-        self.letter_invaders_tile.append(game_visual)
-        self.letter_invaders_tile.append(game_title)
-        self.letter_invaders_tile.append(game_desc)
-        
-        self.arcade_games_box.append(self.letter_invaders_tile)
+        self.arcade_tiles = []
+        self.arcade_selected = 0
+        for index, game in enumerate(kids_arcade.ARCADE_GAMES):
+            tile = self._arcade_tile(index, game)
+            self.arcade_tiles.append(tile)
+            self.arcade_games_box.append(tile)
+        self.letter_invaders_tile = self.arcade_tiles[0] if self.arcade_tiles else None
         page.append(self.arcade_games_box)
-        
+        self._update_arcade_selection()
         return page
-    
+
+    def _arcade_tile(self, index, game):
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tile.add_css_class("arcade-game-tile")
+        tile.set_size_request(260, 280)
+
+        visual = Gtk.Box()
+        visual.add_css_class("arcade-game-visual")
+        visual.set_vexpand(True)
+        icon = Gtk.Label(label=game["icon"])
+        icon.add_css_class("arcade-game-icon")
+        visual.append(icon)
+
+        title = Gtk.Label(label=game["title"])
+        title.add_css_class("arcade-game-title")
+        desc = Gtk.Label(label=game["blurb"])
+        desc.add_css_class("arcade-game-desc")
+        desc.set_wrap(True)
+        desc.set_max_width_chars(22)
+        desc.set_justify(Gtk.Justification.CENTER)
+        tile.append(visual)
+        tile.append(title)
+        tile.append(desc)
+
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_args, i=index: self._activate_arcade_tile(i))
+        tile.add_controller(click)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", lambda *_args, i=index: self._hover_arcade_tile(i))
+        tile.add_controller(motion)
+        return tile
+
+    def _hover_arcade_tile(self, index):
+        """Hover and the arrow keys share one selection."""
+        if index < 0 or index >= len(self.arcade_tiles):
+            return
+        self.arcade_selected = index
+        self._update_arcade_selection()
+
+    def _activate_arcade_tile(self, index):
+        """One click starts that game. No second confirmation."""
+        self._hover_arcade_tile(index)
+        self._launch_selected_arcade()
+
+    def _move_arcade_selection(self, step):
+        count = len(self.arcade_tiles)
+        if count == 0:
+            return
+        self.arcade_selected = (self.arcade_selected + step) % count
+        self._update_arcade_selection()
+
+    def _update_arcade_selection(self):
+        for index, tile in enumerate(self.arcade_tiles):
+            if index == self.arcade_selected:
+                tile.add_css_class("selected")
+            else:
+                tile.remove_css_class("selected")
+
+    def _launch_selected_arcade(self):
+        games = kids_arcade.ARCADE_GAMES
+        if not games:
+            return
+        game_id = games[self.arcade_selected % len(games)]["id"]
+        if game_id == "whack_a_mole":
+            self.show_whack_a_mole()
+        else:
+            self.show_letter_invaders()
+
     def _letter_invaders_page(self):
         """Letter Invaders game page."""
         self.letter_invaders_widget = LetterInvadersWidget(difficulty="beginner")
         return self.letter_invaders_widget
+
+    def _whack_page(self):
+        """Whack-a-Mole game page."""
+        self.whack_widget = WhackAMoleWidget(difficulty="beginner")
+        return self.whack_widget
+
+    def _stop_arcade_games(self):
+        for name in ("letter_invaders_widget", "whack_widget"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.stop()
 
     def _settings_page(self):
         page = self._centered(18)
@@ -1723,9 +1996,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
-        # Stop game timer if active
-        if hasattr(self, 'letter_invaders_widget') and self.letter_invaders_widget:
-            self.letter_invaders_widget.stop()
+        self._stop_arcade_games()
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
@@ -1774,9 +2045,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
-        # Stop game timer if active
-        if hasattr(self, 'letter_invaders_widget') and self.letter_invaders_widget:
-            self.letter_invaders_widget.stop()
+        self._stop_arcade_games()
         self.mode = "arcade_list"
         self.back.set_label("Modes")
         self.back.set_visible(True)
@@ -1817,6 +2086,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
+        self._stop_arcade_games()
         self.mode = "letter_invaders"
         self.back.set_label("Arcade")
         self.back.set_visible(True)
@@ -1835,6 +2105,23 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_invaders_widget.start()
         
         self.stack.set_visible_child_name("letter_invaders")
+
+    def show_whack_a_mole(self):
+        """Start Whack-a-Mole."""
+        self._cancel_advance()
+        self._stop_listening()
+        self._clear_loading_chrome()
+        self._stop_arcade_games()
+        self.mode = "whack_a_mole"
+        self.back.set_label("Arcade")
+        self.back.set_visible(True)
+        difficulty = self.active_profile.difficulty
+        if difficulty not in kids_profiles.DIFFICULTIES:
+            difficulty = "beginner"
+        self.whack_widget.game = kids_arcade.create_whack(difficulty=difficulty)
+        self.whack_widget.last_update = GLib.get_monotonic_time()
+        self.whack_widget.start()
+        self.stack.set_visible_child_name("whack_a_mole")
 
     def _update_star_count(self):
         """Update the star count display."""
@@ -2399,14 +2686,19 @@ class KidsWindow(Gtk.ApplicationWindow):
                 return True
             return True
         
-        # Arcade list navigation (before chord bookkeeping)
+        # Arcade gallery: arrows move the one highlight, Enter or Space starts it.
         if self.mode == "arcade_list":
-            if keyval in (Gdk.KEY_Return, Gdk.KEY_space):
-                self.show_letter_invaders()
+            if keyval in (Gdk.KEY_Left, Gdk.KEY_Up):
+                self._move_arcade_selection(-1)
                 return True
-        
-        # Letter Invaders game navigation (before chord bookkeeping)
-        if self.mode == "letter_invaders":
+            if keyval in (Gdk.KEY_Right, Gdk.KEY_Down):
+                self._move_arcade_selection(1)
+                return True
+            if keyval == Gdk.KEY_space or keyval in RETURN_KEYS:
+                self._launch_selected_arcade()
+                return True
+
+        if self.mode in ("letter_invaders", "whack_a_mole"):
             if keyval == Gdk.KEY_Escape:
                 self.show_arcade()
                 return True
@@ -2451,6 +2743,12 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._play_arcade_sound(kids_arcade.hit_sound(game))
             else:
                 self._play_arcade_sound(kids_arcade.miss_sound(game))
+        elif ch is not None and self.mode == "whack_a_mole":
+            game = self.whack_widget.game
+            if self.whack_widget.type_letter(ch):
+                self._play_arcade_sound(kids_arcade.whack_hit_sound(game))
+            else:
+                self._play_arcade_sound(kids_arcade.whack_miss_sound(game))
         
         return True
 

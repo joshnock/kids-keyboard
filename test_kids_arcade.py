@@ -352,6 +352,115 @@ class TestLetterInvaders(unittest.TestCase):
             # (actual implementation tested in widget initialization)
             self.assertTrue(True)  # Logic test passes
 
+    def test_beam_angle_matches_the_hit_angle_for_an_off_center_letter(self):
+        """The drawn beam uses the same angle that makes an off-center letter glow."""
+        from kids_arcade import radar_beam_pixels, radar_letter_angle
+
+        x, y = 0.82, 0.22
+        hit_angle = radar_letter_angle(x, y)
+        width, playfield = 1280, 744
+        origin_x, origin_y, end_x, end_y = radar_beam_pixels(hit_angle, width, playfield)
+        letter_x = x * width
+        letter_y = y * playfield
+        cross = (end_x - origin_x) * (letter_y - origin_y) - (end_y - origin_y) * (
+            letter_x - origin_x
+        )
+        self.assertAlmostEqual(cross, 0, delta=1.5)
+        along = (letter_x - origin_x) * (end_x - origin_x) + (letter_y - origin_y) * (
+            end_y - origin_y
+        )
+        self.assertGreater(along, 0)
+
+        for corner_x, corner_y, pixel_x in ((0.0, 0.0, 0.0), (1.0, 0.0, width)):
+            angle = radar_letter_angle(corner_x, corner_y)
+            _, _, beam_x, beam_y = radar_beam_pixels(angle, width, playfield)
+            self.assertAlmostEqual(beam_x, pixel_x, delta=1.5)
+            self.assertAlmostEqual(beam_y, 0.0, delta=1.5)
+            self.assertAlmostEqual(angle, radar_letter_angle(corner_x, corner_y))
+
+
+class TestWhackAMole(unittest.TestCase):
+    """Whack-a-Mole stays gentle: a miss just sends the mole home."""
+
+    def _spawned(self, difficulty="beginner", seed=1):
+        from kids_arcade import create_whack, update_whack
+
+        game = create_whack(difficulty=difficulty, seed=seed)
+        game.spawn_timer = 0
+        update_whack(game, 0.05)
+        self.assertEqual(len(game.moles), 1)
+        return game
+
+    def test_a_typed_letter_bonks_that_mole(self):
+        from kids_arcade import type_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        self.assertTrue(mole.char.isupper())
+        self.assertTrue(type_whack(game, mole.char.lower()))
+        self.assertEqual(mole.phase, "bonked")
+        self.assertEqual(game.score, 1)
+
+    def test_a_wrong_letter_does_not_fail_the_game(self):
+        from kids_arcade import type_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        wrong = "A" if mole.char != "A" else "B"
+        self.assertFalse(type_whack(game, wrong))
+        self.assertEqual(game.score, 0)
+        self.assertNotEqual(mole.phase, "bonked")
+        self.assertFalse(hasattr(game, "lives"))
+
+    def test_a_missed_mole_ducks_and_the_score_stays(self):
+        from kids_arcade import WHACK_DUCK, update_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        mole.phase = "up"
+        mole.age = mole.stay
+        update_whack(game, 0.02)
+        self.assertEqual(mole.phase, "ducking")
+        self.assertEqual(game.score, 0)
+        mole.age = WHACK_DUCK
+        update_whack(game, 0.02)
+        self.assertEqual(game.moles, [])
+        self.assertEqual(game.score, 0)
+
+    def test_pace_follows_difficulty_and_beginner_shows_one_mole(self):
+        from kids_arcade import create_whack, update_whack, whack_pace
+
+        beginner = whack_pace("beginner")
+        advanced = whack_pace("advanced")
+        self.assertGreater(beginner["interval"], advanced["interval"])
+        self.assertGreater(beginner["stay"], advanced["stay"])
+        self.assertEqual(beginner["max_up"], 1)
+
+        game = create_whack(difficulty="beginner", seed=4)
+        game.spawn_timer = 0
+        for _ in range(12):
+            update_whack(game, 0.4)
+            visible = [mole for mole in game.moles if mole.phase in ("rising", "up")]
+            self.assertLessEqual(len(visible), 1)
+            self.assertEqual(len({mole.hole for mole in game.moles}), len(game.moles))
+
+    def test_medium_letters_are_lowercase(self):
+        game = self._spawned(difficulty="medium", seed=5)
+        self.assertTrue(game.moles[0].char.islower())
+
+    def test_missing_sprites_fall_back_to_placeholders(self):
+        import tempfile
+        from pathlib import Path
+        from kids_arcade import whack_sprite_path
+
+        self.assertIsNone(whack_sprite_path("mole"))
+        self.assertIsNone(whack_sprite_path("not-a-sprite"))
+        with tempfile.TemporaryDirectory() as directory:
+            art = Path(directory) / "mole.png"
+            art.write_bytes(b"placeholder")
+            self.assertEqual(whack_sprite_path("mole", directory), art)
+            self.assertIsNone(whack_sprite_path("hole", directory))
+
 
 if __name__ == "__main__":
     unittest.main()

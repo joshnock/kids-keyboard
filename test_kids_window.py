@@ -106,6 +106,16 @@ def tap(win, keyval, keycode):
     release(win, keyval, keycode)
 
 
+def pump(seconds):
+    """Run the GLib main loop so timers fire. time.sleep would freeze them."""
+    import time
+
+    context = GLib.MainContext.default()
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        context.iteration(False)
+
+
 def letter_key(ch, upper=False):
     if upper:
         return Gdk.KEY_A + (ord(ch) - ord("a"))
@@ -1432,11 +1442,10 @@ def main_arcade():
                     )
                 
                 # Press Enter to start Letter Invaders
-                import time
-                time.sleep(0.3)
+                pump(0.05)
                 press(win, Gdk.KEY_Return, 36)
                 release(win, Gdk.KEY_Return, 36)
-                time.sleep(0.3)
+                pump(0.25)
                 
                 if win.mode != "letter_invaders":
                     raise RuntimeError(f"Should be in letter_invaders mode, got {win.mode}")
@@ -1453,18 +1462,19 @@ def main_arcade():
                 if not hasattr(win, "letter_invaders_widget"):
                     raise RuntimeError("No letter_invaders_widget found")
                 
-                # Give the game a moment to spawn letters
-                time.sleep(0.5)
-                
-                # Try typing a few letters
-                tap(win, letter_key("A"), 38)
-                tap(win, letter_key("E"), 26)
-                tap(win, letter_key("T"), 28)
+                game = win.letter_invaders_widget.game
+                if not game.letters:
+                    raise RuntimeError("game loop did not spawn a letter")
+                spawned = game.letters[0].char
+                before = game.score
+                tap(win, letter_key(spawned), 38)
+                if game.score != before + 1:
+                    raise RuntimeError("typing the spawned letter did not score")
                 
                 # Test Escape returns to arcade list
                 press(win, Gdk.KEY_Escape, 9)
                 release(win, Gdk.KEY_Escape, 9)
-                time.sleep(0.2)
+                pump(0.05)
                 
                 if win.mode != "arcade_list":
                     raise RuntimeError(f"Escape should return to arcade_list, got {win.mode}")
@@ -1482,6 +1492,186 @@ def main_arcade():
         
         app.connect("activate", activate)
         app.run(["kids-typing-arcade"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _open_arcade_list(win):
+    if win.mode == "theme_picker":
+        tap(win, Gdk.KEY_space, 65)
+    if win.mode != "home":
+        raise RuntimeError(f"Should be on home, got {win.mode}")
+    win.selected_mode = 2
+    win._update_home_selection()
+    press(win, Gdk.KEY_Return, 36)
+    release(win, Gdk.KEY_Return, 36)
+    if win.mode != "arcade_list":
+        raise RuntimeError(f"Should be in arcade_list mode, got {win.mode}")
+
+
+def _selected_tiles(win):
+    return [index for index, tile in enumerate(win.arcade_tiles) if tile.has_css_class("selected")]
+
+
+def _save_gallery_shot(win, name):
+    """Keep gallery screenshots outside the repository."""
+    import shutil
+
+    shoot(win, name)
+    src = f"/tmp/kids-typing-{name}.png"
+    folder = os.environ.get("KIDS_SHOT_DIR", "/tmp/kids-keyboard-shots")
+    os.makedirs(folder, exist_ok=True)
+    dst = os.path.join(folder, f"{name}.png")
+    shutil.copy2(src, dst)
+    print(f"GALLERY_SHOT {dst}", flush=True)
+
+
+def main_arcade_gallery():
+    """Click starts a game, and hover and arrows share one highlight."""
+    import shutil
+    import tempfile
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-gallery-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-arcade-gallery")
+        app = Gtk.Application(application_id="kids.typing.arcade.gallery")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                if len(win.arcade_tiles) != 2:
+                    raise RuntimeError(f"Expected 2 games, got {len(win.arcade_tiles)}")
+                if _selected_tiles(win) != [0]:
+                    raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
+
+                press(win, Gdk.KEY_Right, 114)
+                release(win, Gdk.KEY_Right, 114)
+                if _selected_tiles(win) != [1]:
+                    raise RuntimeError(f"Right should select Whack-a-Mole only, got {_selected_tiles(win)}")
+                press(win, Gdk.KEY_Left, 113)
+                release(win, Gdk.KEY_Left, 113)
+                if _selected_tiles(win) != [0]:
+                    raise RuntimeError(f"Left should select Letter Invaders only, got {_selected_tiles(win)}")
+
+                win.present()
+                win.set_default_size(1280, 800)
+                pump(0.2)
+                _save_gallery_shot(win, "arcade-gallery-invaders")
+
+                win._hover_arcade_tile(1)
+                if _selected_tiles(win) != [1]:
+                    raise RuntimeError("Hover should move the same selection")
+                pump(0.1)
+                _save_gallery_shot(win, "arcade-gallery-whack")
+
+                press(win, Gdk.KEY_space, 65)
+                release(win, Gdk.KEY_space, 65)
+                if win.mode != "whack_a_mole":
+                    raise RuntimeError(f"Space should start the hovered game, got {win.mode}")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list":
+                    raise RuntimeError("Escape should return to the gallery")
+
+                win._activate_arcade_tile(0)
+                if win.mode != "letter_invaders":
+                    raise RuntimeError(f"Clicking Letter Invaders should start it, got {win.mode}")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                win._activate_arcade_tile(1)
+                if win.mode != "whack_a_mole":
+                    raise RuntimeError(f"Clicking Whack-a-Mole should start it, got {win.mode}")
+
+                failed["v"] = ""
+                print("ARCADE_GALLERY_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"ARCADE_GALLERY_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-arcade-gallery"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_difficulty_persist():
+    """A saved Medium difficulty must survive building the window."""
+    import json
+    import shutil
+    import tempfile
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-difficulty-persist-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        profile_path = os.path.join(temp_dir, "kids-typing", "profiles.json")
+        os.makedirs(os.path.dirname(profile_path), exist_ok=True)
+        with open(profile_path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "profiles": [
+                        {
+                            "name": "Ada",
+                            "theme": "simple",
+                            "completed_words": 4,
+                            "word_stats": {},
+                            "difficulty": "medium",
+                        }
+                    ],
+                    "active_index": 0,
+                },
+                handle,
+            )
+        GLib.set_prgname("kids-typing-difficulty-persist")
+        app = Gtk.Application(application_id="kids.typing.difficulty.persist")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                if win.selected_difficulty != 1:
+                    raise RuntimeError(
+                        f"Medium should stay selected, got {win.selected_difficulty}"
+                    )
+                if win.active_profile.difficulty != "medium":
+                    raise RuntimeError(
+                        f"Profile difficulty changed to {win.active_profile.difficulty}"
+                    )
+                with open(profile_path, encoding="utf-8") as handle:
+                    saved = json.load(handle)
+                if saved["profiles"][0]["difficulty"] != "medium":
+                    raise RuntimeError(
+                        "Building the window re-saved the profile as "
+                        + saved["profiles"][0]["difficulty"]
+                    )
+                failed["v"] = ""
+                print("DIFFICULTY_PERSIST_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"DIFFICULTY_PERSIST_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-difficulty-persist"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -1693,6 +1883,10 @@ if __name__ == "__main__":
         main_difficulty()
     elif "--arcade" in sys.argv:
         main_arcade()
+    elif "--arcade-gallery" in sys.argv:
+        main_arcade_gallery()
+    elif "--difficulty-persist" in sys.argv:
+        main_difficulty_persist()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:

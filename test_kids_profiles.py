@@ -139,6 +139,22 @@ class ProfileTests(unittest.TestCase):
         # Should return default instead of crashing
         self.assertEqual(len(profiles), 1)
         self.assertEqual(profiles[0].name, "My Profile")
+
+    def test_unwritable_save_returns_false(self):
+        """Saving into an unwritable data dir logs once and does not raise."""
+        import io
+        from contextlib import redirect_stderr
+
+        blocker = Path(self.temp_dir) / "kids-typing"
+        blocker.write_text("blocking file")
+        profiles = [kids_profiles.Profile("Ada", theme="simple", difficulty="medium")]
+        notes = io.StringIO()
+        with redirect_stderr(notes):
+            saved = kids_profiles.save_profiles(profiles, 0)
+        self.assertFalse(saved)
+        lines = [line for line in notes.getvalue().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("not writable", lines[0])
     
     def test_needs_theme_picker(self):
         """Profile with theme=None needs theme picker."""
