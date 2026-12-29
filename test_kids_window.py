@@ -425,7 +425,12 @@ def main_logic():
 def main_settings():
     """Open settings with the parent chord, without taking over the screen."""
     import kids_voice
+    import shutil
+    import tempfile
 
+    # Keep profile writes off this laptop's real kids-typing data.
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-settings-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
     os.environ["XAI_API_KEY"] = "env-key-for-test"
     kids_voice.read_stored_api_key = lambda schema_name="kids.typing.XaiApiKey": "saved-other"
     saved = {}
@@ -471,6 +476,46 @@ def main_settings():
                 raise RuntimeError("hold ring stayed visible after release")
             if win.mode != "settings" or win.allow_close:
                 raise RuntimeError(f"mode {win.mode} close {win.allow_close}")
+            win.set_default_size(1280, 800)
+            win.present()
+            pump(0.3)
+            for name in ("Sibling", "Cousin", "Neighbor"):
+                kids_profiles.create_profile(win.profiles, name)
+            kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+            win.show_settings()
+            pump(0.3)
+            page = win.stack.get_child_by_name("settings")
+            if win.get_height() > 800 or page.get_height() > 800:
+                raise RuntimeError(
+                    f"settings is {win.get_width()}x{win.get_height()} "
+                    f"page {page.get_width()}x{page.get_height()}"
+                )
+            if win.get_width() > 1280:
+                raise RuntimeError(f"settings width {win.get_width()} exceeds 1280")
+            for control in (
+                win.username_entry,
+                win.password_entry,
+                win.delete_password,
+            ):
+                control.grab_focus()
+                pump(0.2)
+                ok, bounds = control.compute_bounds(win)
+                if not ok:
+                    raise RuntimeError("settings control has no bounds")
+                top = bounds.origin.y
+                bottom = top + bounds.size.height
+                if top < 0 or bottom > win.get_height() + 1:
+                    raise RuntimeError(
+                        f"settings control stayed off screen at {top:.0f}-{bottom:.0f}"
+                    )
+            win.username_entry.grab_focus()
+            if win.on_key_pressed(None, Gdk.KEY_a, 38, 0) is not False:
+                raise RuntimeError("a letter was stolen from the username field")
+            win.on_key_released(None, Gdk.KEY_a, 38, 0)
+            win.password_entry.grab_focus()
+            if win.on_key_pressed(None, Gdk.KEY_b, 56, 0) is not False:
+                raise RuntimeError("a letter was stolen from the password field")
+            win.on_key_released(None, Gdk.KEY_b, 56, 0)
             if win.key_entry.get_text() != "env-key-for-test":
                 raise RuntimeError(win.key_entry.get_text())
             note = win.key_note.get_text()
@@ -516,7 +561,10 @@ def main_settings():
         app.quit()
 
     app.connect("activate", activate)
-    app.run(["kids-typing-settings"])
+    try:
+        app.run(["kids-typing-settings"])
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
     os.environ.pop("XAI_API_KEY", None)
     if failed["v"] is None:
         print("CHECKS_FAILED", flush=True)
@@ -2095,6 +2143,56 @@ def main_password():
                 win._switch_profile(0)
                 if not win.password_button_box.get_visible():
                     raise RuntimeError("original profile lost its practice password")
+                win.show_settings()
+                if win.username_entry.get_text() != "":
+                    raise RuntimeError("settings filled in a username")
+                win.active_profile.password_stage = kids_password.STAGE_LOGIN
+                win.active_profile.username_stage = kids_password.STAGE_LOGIN
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                win.username_entry.set_text(kids_password.FAKE_USERNAME)
+                win._save_practice_username()
+                if kids_password.FAKE_USERNAME in win.username_note.get_text():
+                    raise RuntimeError("settings note leaked the username")
+                raw = kids_profiles.profiles_path().read_text(encoding="utf-8")
+                if kids_password.FAKE_USERNAME in raw:
+                    raise RuntimeError("profiles.json stored the username")
+                if win.active_profile.username_stage != kids_password.STAGE_FOLLOW:
+                    raise RuntimeError("a new username did not start at the follow stage")
+                if win.active_profile.password_stage != kids_password.STAGE_LOGIN:
+                    raise RuntimeError("saving a username reset the password stage")
+                win.show_password_practice()
+                if win.practice.prompt() != "Type your student ID":
+                    raise RuntimeError(win.practice.prompt())
+                glyphs = [glyph for glyph, _state in win.practice.slots()]
+                if "".join(glyphs) != kids_password.FAKE_USERNAME:
+                    raise RuntimeError("username follow stage hid characters")
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
+                if win.practice.step != "password" or win.practice.prompt() != "Type your password":
+                    raise RuntimeError("practice did not continue to the password")
+                win.practice.restart_round()
+                win._render_password()
+                tap(win, _password_keyval("9"), 0)
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
+                for character in "Other-Pass2!":
+                    tap(win, _password_keyval(character), 0)
+                if not win.practice.finished or not win.practice.failed_round:
+                    raise RuntimeError("a missed username still counted as a clean login")
+                if win.password_prompt.get_text() != "Try again":
+                    raise RuntimeError(win.password_prompt.get_text())
+                win.show_home()
+                win.show_settings()
+                win.username_entry.set_text("000222")
+                win._save_practice_username()
+                if win.active_profile.username_stage != kids_password.STAGE_FOLLOW:
+                    raise RuntimeError("replacing a username kept the old username stage")
+                if win.active_profile.password_stage != kids_password.STAGE_LOGIN:
+                    raise RuntimeError("replacing a username reset the password stage")
+                win._delete_practice_username()
+                win.show_home()
+                if not win.password_button_box.get_visible():
+                    raise RuntimeError("deleting the username hid password practice")
                 win._delete_practice_password()
                 win.show_home()
                 if win.password_button_box.get_visible():
@@ -2143,10 +2241,14 @@ def _capture_password_shot(stage, shot_name, app_id):
             if win.mode == "theme_picker":
                 tap(win, Gdk.KEY_space, 65)
                 pump(0.2)
+            kids_password.store_username(win.active_profile.id, kids_password.FAKE_USERNAME)
             kids_password.store_password(win.active_profile.id, fake)
+            win.active_profile.username_stage = kids_password.STAGE_FOLLOW
             win.active_profile.password_stage = stage
             win.show_password_practice()
-            if stage == kids_password.STAGE_LOGIN:
+            if shot_name == "password-login":
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
                 tap(win, _password_keyval(fake[0]), 0)
             pump(0.4)
             # Snapshot the practice page in a fresh window. After the main

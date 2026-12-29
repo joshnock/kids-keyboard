@@ -156,17 +156,17 @@ window.kids {
 .profile-list {
   background-color: #ffffff;
   border-radius: 16px;
-  padding: 16px;
+  padding: 8px;
   min-width: 500px;
   max-width: 700px;
 }
 .profile-item {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
   color: #2c2416;
-  padding: 12px 16px;
+  padding: 6px 12px;
   border-radius: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .profile-item.active {
   background-color: #e5926a;
@@ -442,17 +442,17 @@ button.back label { color: #2c2416; }
 .password-slot.letter-key.wrong .toddler-letter { font-size: 36px; }
 
 .settings-title {
-  font-size: 64px;
+  font-size: 40px;
   font-weight: 800;
   color: #2c2416;
 }
 .settings-label {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 800;
   color: #8a7260;
 }
 .settings-note {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   color: #2c2416;
 }
@@ -1986,8 +1986,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         buttons.append(self.arcade_button_box)
 
         self.password_button_box = self._mode_button(
-            "Password",
-            "Practice login",
+            "Login",
+            "Student ID and password",
             "password-mode",
             lambda *_args: self.show_password_practice(),
         )
@@ -2210,7 +2210,15 @@ class KidsWindow(Gtk.ApplicationWindow):
                 widget.stop()
 
     def _settings_page(self):
-        page = self._centered(18)
+        # The page itself scrolls. A centered column taller than the screen
+        # used to grow the window and hide the password controls.
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.add_css_class("settings-page")
+        page.set_halign(Gtk.Align.CENTER)
+        page.set_margin_top(52)
+        page.set_margin_bottom(64)
+        page.set_margin_start(24)
+        page.set_margin_end(24)
         title = Gtk.Label(label="Settings")
         title.add_css_class("settings-title")
         
@@ -2221,10 +2229,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.profiles_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.profiles_list.add_css_class("profile-list")
         
-        # Wrap profiles list in a scrolled window so it doesn't grow indefinitely
+        # Cap the profile list so several children do not push the secrets away.
+        # The outer settings scroll still reaches every control.
         profiles_scroll = Gtk.ScrolledWindow()
         profiles_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        profiles_scroll.set_max_content_height(300)
+        profiles_scroll.set_max_content_height(132)
         profiles_scroll.set_propagate_natural_height(True)
         profiles_scroll.set_child(self.profiles_list)
         
@@ -2245,7 +2254,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         # API key section
         label = Gtk.Label(label="xAI API key")
         label.add_css_class("settings-label")
-        label.set_margin_top(24)
+        label.set_margin_top(8)
         self.key_entry = Gtk.PasswordEntry()
         self.key_entry.set_show_peek_icon(True)
         self.key_entry.set_size_request(640, -1)
@@ -2260,9 +2269,31 @@ class KidsWindow(Gtk.ApplicationWindow):
         save.set_halign(Gtk.Align.CENTER)
         save.connect("clicked", self._save_key)
 
+        username_label = Gtk.Label(label="Practice username")
+        username_label.add_css_class("settings-label")
+        username_label.set_margin_top(8)
+        self.username_entry = Gtk.PasswordEntry()
+        self.username_entry.set_show_peek_icon(True)
+        self.username_entry.set_size_request(640, -1)
+        self.username_note = Gtk.Label(label="")
+        self.username_note.add_css_class("settings-note")
+        self.username_note.set_wrap(True)
+        self.username_note.set_max_width_chars(48)
+        self.username_note.set_justify(Gtk.Justification.CENTER)
+        username_buttons = Gtk.Box(spacing=8)
+        username_buttons.set_halign(Gtk.Align.CENTER)
+        save_username = Gtk.Button(label="Save username")
+        save_username.add_css_class("settings-save")
+        save_username.connect("clicked", self._save_practice_username)
+        delete_username = Gtk.Button(label="Delete username")
+        delete_username.add_css_class("profile-button")
+        delete_username.connect("clicked", self._delete_practice_username)
+        username_buttons.append(save_username)
+        username_buttons.append(delete_username)
+
         password_label = Gtk.Label(label="Practice password")
         password_label.add_css_class("settings-label")
-        password_label.set_margin_top(24)
+        password_label.set_margin_top(8)
         self.password_entry = Gtk.PasswordEntry()
         self.password_entry.set_show_peek_icon(True)
         self.password_entry.set_size_request(640, -1)
@@ -2276,11 +2307,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         save_password = Gtk.Button(label="Save password")
         save_password.add_css_class("settings-save")
         save_password.connect("clicked", self._save_practice_password)
-        delete_password = Gtk.Button(label="Delete password")
-        delete_password.add_css_class("profile-button")
-        delete_password.connect("clicked", self._delete_practice_password)
+        self.delete_password = Gtk.Button(label="Delete password")
+        self.delete_password.add_css_class("profile-button")
+        self.delete_password.connect("clicked", self._delete_practice_password)
         password_buttons.append(save_password)
-        password_buttons.append(delete_password)
+        password_buttons.append(self.delete_password)
         
         page.append(title)
         page.append(profiles_label)
@@ -2290,11 +2321,20 @@ class KidsWindow(Gtk.ApplicationWindow):
         page.append(self.key_entry)
         page.append(self.key_note)
         page.append(save)
+        page.append(username_label)
+        page.append(self.username_entry)
+        page.append(self.username_note)
+        page.append(username_buttons)
         page.append(password_label)
         page.append(self.password_entry)
         page.append(self.password_note)
         page.append(password_buttons)
-        return page
+        self.settings_scroll = Gtk.ScrolledWindow()
+        self.settings_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.settings_scroll.set_hexpand(True)
+        self.settings_scroll.set_vexpand(True)
+        self.settings_scroll.set_child(page)
+        return self.settings_scroll
 
     def _password_page(self):
         page = self._centered(10)
@@ -2338,12 +2378,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         return 4 if self.practice_available else 3
 
     def _refresh_practice_offer(self):
-        """Show Password practice only when this profile has a saved secret.
+        """Show Login practice when this profile has a saved username or password.
 
-        The existence check does not load the password.
+        The existence check does not load either secret.
         """
         profile_id = getattr(self.active_profile, "id", "")
-        self.practice_available = kids_password.has_password(profile_id)
+        self.practice_available = kids_password.has_login(profile_id)
         if hasattr(self, "password_button_box"):
             self.password_button_box.set_visible(self.practice_available)
         if hasattr(self, "home_mode_buttons"):
@@ -2357,25 +2397,36 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.selected_mode = 1
 
     def show_password_practice(self):
-        """Load the password from the keyring and start a practice round."""
+        """Load the saved login secrets and start with the username when it exists."""
         self._cancel_advance()
         self._stop_listening()
         self._clear_loading_chrome()
         self._stop_arcade_games()
         profile_id = getattr(self.active_profile, "id", "")
+        username = ""
+        password = ""
         try:
-            secret = kids_password.load_password(profile_id)
+            if kids_password.has_username(profile_id):
+                username = kids_password.load_username(profile_id)
+            if kids_password.has_password(profile_id):
+                password = kids_password.load_password(profile_id)
         except kids_password.KeyringUnavailable:
             self.show_home()
             return
-        if not secret:
+        if not username and not password:
             self._refresh_practice_offer()
             self.show_home()
             return
-        stage = getattr(self.active_profile, "password_stage", 0)
-        streak = getattr(self.active_profile, "password_streak", 0)
-        self.practice = kids_password.PracticeSession(secret, stage=stage, streak=streak)
-        secret = None
+        self.practice = kids_password.LoginPractice(
+            username=username,
+            password=password,
+            username_stage=getattr(self.active_profile, "username_stage", 0),
+            username_streak=getattr(self.active_profile, "username_streak", 0),
+            password_stage=getattr(self.active_profile, "password_stage", 0),
+            password_streak=getattr(self.active_profile, "password_streak", 0),
+        )
+        username = None
+        password = None
         self.mode = "password"
         self.back.set_label("Modes")
         self.back.set_visible(True)
@@ -2391,12 +2442,20 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         progress = session.progress()
         session.drop()
-        kids_profiles.record_password_progress(
-            self.active_profile,
-            progress["password_stage"],
-            progress["password_streak"],
-            progress["password_best"],
-        )
+        if "username_stage" in progress:
+            kids_profiles.record_username_progress(
+                self.active_profile,
+                progress["username_stage"],
+                progress["username_streak"],
+                progress["username_best"],
+            )
+        if "password_stage" in progress:
+            kids_profiles.record_password_progress(
+                self.active_profile,
+                progress["password_stage"],
+                progress["password_streak"],
+                progress["password_best"],
+            )
         kids_profiles.save_profiles(self.profiles, self.active_profile_index)
         self._clear_password_row()
 
@@ -2432,7 +2491,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.password_prompt.add_css_class("password-prompt")
             self.password_shift.set_text("")
         else:
-            self.password_prompt.set_text("Type the keys")
+            prompt = session.prompt() if hasattr(session, "prompt") else "Type the keys"
+            self.password_prompt.set_text(prompt)
             self.password_prompt.remove_css_class("praise")
             self.password_prompt.add_css_class("password-prompt")
             if session.shift_needed():
@@ -2651,6 +2711,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._load_password_form()
         self._populate_profiles_list()
         self.stack.set_visible_child_name("settings")
+        adjustment = self.settings_scroll.get_vadjustment()
+        if adjustment is not None:
+            adjustment.set_value(adjustment.get_lower())
         self.key_entry.grab_focus()
 
     def _populate_profiles_list(self):
@@ -2812,10 +2875,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         doomed = self.profiles[index]
         doomed_id = getattr(doomed, "id", "")
         try:
-            kids_password.clear_password(doomed_id)
+            kids_password.clear_login(doomed_id)
         except kids_password.KeyringUnavailable:
             self.password_note.set_text(
-                "Could not delete the practice password. The keyring is locked or unavailable."
+                "Could not delete the practice login. The keyring is locked or unavailable."
             )
             self.password_note.set_visible(True)
             return
@@ -2859,7 +2922,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.key_note.set_visible(True)
 
     def _load_password_form(self):
-        """Parent form never fills in the saved password."""
+        """Parent forms never fill in a saved username or password."""
+        self._load_username_form()
         if hasattr(self, "password_entry"):
             self.password_entry.set_text("")
         profile_id = getattr(self.active_profile, "id", "")
@@ -2880,6 +2944,89 @@ class KidsWindow(Gtk.ApplicationWindow):
                 "Set a practice password for this profile. It is stored only in the keyring."
             )
         self.password_note.set_visible(True)
+
+    def _load_username_form(self):
+        """Parent form never fills in the saved student ID."""
+        if hasattr(self, "username_entry"):
+            self.username_entry.set_text("")
+        if not hasattr(self, "username_note"):
+            return
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            saved = kids_password.backend().has_username(profile_id)
+        except kids_password.KeyringUnavailable:
+            self.username_note.set_text(
+                "The keyring is locked or unavailable. The username was not saved anywhere else."
+            )
+            self.username_note.set_visible(True)
+            return
+        if saved:
+            self.username_note.set_text(
+                "A practice username is saved for this profile. Type a new one to replace it."
+            )
+        else:
+            self.username_note.set_text(
+                "Set a practice username for this profile. It is stored only in the keyring."
+            )
+        self.username_note.set_visible(True)
+
+    def _save_practice_username(self, *_args):
+        username = self.username_entry.get_text()
+        if username == "":
+            self.username_note.set_text("Type a username to save, or use Delete username.")
+            self.username_note.set_visible(True)
+            return
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            replacing = kids_password.backend().has_username(profile_id)
+            kids_password.store_username(profile_id, username)
+        except (kids_password.KeyringUnavailable, ValueError):
+            self.username_note.set_text(
+                "Could not save the username. The keyring is locked or unavailable."
+            )
+            self.username_note.set_visible(True)
+            self.username_entry.set_text("")
+            return
+        self.username_entry.set_text("")
+        username = None
+        # A new or replaced student ID starts over, even if the password is further along.
+        kids_profiles.clear_username_progress(self.active_profile)
+        if not kids_profiles.save_profiles(self.profiles, self.active_profile_index):
+            if not replacing:
+                try:
+                    kids_password.clear_username(profile_id)
+                except kids_password.KeyringUnavailable:
+                    pass
+                self.username_note.set_text(
+                    "Could not save the profile. The practice username was not kept."
+                )
+            else:
+                self.username_note.set_text(
+                    "The username was stored, but the profile could not be saved."
+                )
+            self.username_note.set_visible(True)
+            self._refresh_practice_offer()
+            return
+        self.username_note.set_text("Practice username saved in the keyring on this computer.")
+        self.username_note.set_visible(True)
+        self._refresh_practice_offer()
+
+    def _delete_practice_username(self, *_args):
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            kids_password.clear_username(profile_id)
+        except kids_password.KeyringUnavailable:
+            self.username_note.set_text(
+                "Could not delete the username. The keyring is locked or unavailable."
+            )
+            self.username_note.set_visible(True)
+            return
+        kids_profiles.clear_username_progress(self.active_profile)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self.username_entry.set_text("")
+        self.username_note.set_text("Practice username deleted.")
+        self.username_note.set_visible(True)
+        self._refresh_practice_offer()
 
     def _save_practice_password(self, *_args):
         password = self.password_entry.get_text()
