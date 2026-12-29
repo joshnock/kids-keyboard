@@ -211,9 +211,9 @@ The key is billed on the xAI team that created it. A spending limit, a rejected 
 
 ### Practice login
 
-Settings scrolls when the window is short, so the username and password controls stay reachable. It has **Practice username** and **Practice password** for the active profile. The username is the student ID. Both fields are masked. **Save username** stores the student ID in the login keyring (schema `kids.typing.PracticeUsername`, scoped by profile). **Save password** stores the password under its own entry (schema `kids.typing.PracticePassword`). **Delete username** and **Delete password** remove only that secret. Neither secret is written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep either secret in a file, environment variable, or config. A password saved before username practice still works.
+Settings has two tabs. **Profiles** holds the profile list and its actions. **Settings** holds the xAI API key, **Practice username**, and **Practice password**. Each tab scrolls when the window is short. The username is the student ID. Both fields are masked. **Save username** stores the student ID in the login keyring (schema `kids.typing.PracticeUsername`, scoped by profile). **Save password** stores the password under its own entry (schema `kids.typing.PracticePassword`). **Delete username** and **Delete password** remove only that secret. Neither secret is written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep either secret in a file, environment variable, or config. A password saved before username practice still works.
 
-The home screen shows **Login** only for a profile that already has a saved username, a saved password, or both. Practice loads those secrets from the keyring, then forgets them when the child leaves. If both are saved, the child types the student ID and then the password. If only one is saved, practice asks for that one. The screen says **Type your student ID** or **Type your password**. Matching is exact, including capital letters, digits, and symbols. Each secret has its own stage: the first rounds show the characters, then fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Replacing the username resets only the username stage. Replacing the password resets only the password stage. Progress saved on the profile is only those stages and streaks. Deleting a profile removes both secrets.
+The home screen shows **Login** only for a profile that already has a saved username, a saved password, or both. Practice loads those secrets from the keyring, then forgets them when the child leaves. If both are saved, the child types the student ID and then the password. If only one is saved, practice asks for that one. The screen says **Type your student ID** or **Type your password**. Matching is exact, including capital letters, digits, and symbols. Pressing Ctrl says the next character when that character is a letter or digit. Holding Ctrl shows a keyboard hint with the next key highlighted, and with Shift highlighted too when the character needs it. Releasing Ctrl hides the hint. Ctrl itself is not typed. The parent chord still works and does not open the hint. Each secret has its own stage: the first rounds show the characters, then fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Replacing the username resets only the username stage. Replacing the password resets only the password stage. Progress saved on the profile is only those stages and streaks. Deleting a profile removes both secrets.
 
 ## How the sound works
 
@@ -312,7 +312,7 @@ The picker is toddler-safe: arrow keys or any letter moves the highlight, Space 
 
 ### Profile Management
 
-Behind the parent chord (Shift + Ctrl + Command + Return), the Settings screen now has a **Profiles** section:
+Behind the parent chord (Shift + Ctrl + Command + Return), the **Profiles** tab has:
 
 - Switch between profiles
 - Create new profiles with custom names
