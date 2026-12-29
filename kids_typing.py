@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kids Keyboard: infant key smash, and toddler spelling.
 
-The window stays open until Shift, Ctrl, Command, Space, and Return are
+The window stays open until Shift, Ctrl, Command, and Return are
 pressed in that order and held together for two seconds. A ring in the
 corner fills clockwise during those two seconds. Letting go once that
 chord is held opens settings instead.
@@ -564,8 +564,6 @@ def chord_name(keyval):
         return "ctrl"
     if keyval in COMMAND_KEYS:
         return "command"
-    if keyval == Gdk.KEY_space:
-        return "space"
     if keyval in RETURN_KEYS:
         return "return"
     return None
@@ -3232,9 +3230,32 @@ class KidsWindow(Gtk.ApplicationWindow):
         if token in self.down_names:
             return True
         name = chord_name(keyval)
-        self.down_names[token] = name
+        # Space is not a chord key. Keep it in down_names so a hold can show the hint.
+        self.down_names[token] = "space" if keyval == Gdk.KEY_space else name
+
+        # Parent chord runs before home, theme, and arcade selection so Return
+        # can finish the chord instead of starting the highlighted choice.
+        if name is not None:
+            others = any(
+                held == name and held_token != token
+                for held_token, held in self.down_names.items()
+            )
+            chord_result = None
+            if not others:
+                chord_result = self.chord.press(name)
+                if chord_result == "arm":
+                    self.speaker.stop()
+                    self._arm_exit()
+                elif chord_result == "reset":
+                    self._disarm_exit()
+                    if self.mode == "password" and name == "return":
+                        self._password_submit()
+            if chord_result in ("advance", "arm") or self.chord.armed:
+                return True
+            if name != "return" or self.mode not in ("home", "theme_picker", "arcade_list"):
+                return True
         
-        # Home screen navigation (after chord bookkeeping)
+        # Home screen navigation
         if self.mode == "home":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if self.home_focus == "mode":
@@ -3271,7 +3292,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                 return True
             return True
         
-        # Theme picker navigation (after chord bookkeeping)
+        # Theme picker navigation
         if self.mode == "theme_picker":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if keyval == Gdk.KEY_Left:
@@ -3308,36 +3329,19 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self.show_arcade()
                 return True
         
-        if name is not None:
-            others = any(
-                held == name and held_token != token
-                for held_token, held in self.down_names.items()
-            )
-            if not others:
-                result = self.chord.press(name)
-                if result == "arm":
-                    self.speaker.stop()
-                    self._arm_exit()
-                elif result == "reset":
-                    self._disarm_exit()
-                    if (
-                        name == "space"
-                        and self.mode == "toddler"
-                        and not self._word_loading
-                    ):
-                        self._speak_random_word()
-                        self._arm_space_hint()
-                    elif self.mode == "password" and name == "space":
-                        self._password_type(" ")
-                    elif self.mode == "password" and name == "return":
-                        self._password_submit()
-            return True
         if (
             keyval == Gdk.KEY_Escape
             and self.mode not in ("home", "loading")
             and not self._word_loading
         ):
             self.show_home()
+            return True
+        if keyval == Gdk.KEY_space and self.mode != "settings":
+            if self.mode == "toddler" and not self._word_loading:
+                self._speak_random_word()
+                self._arm_space_hint()
+            elif self.mode == "password":
+                self._password_type(" ")
             return True
         if self.mode == "settings":
             return False

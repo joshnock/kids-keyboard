@@ -1,13 +1,13 @@
 """Letter names, toddler words, and the parent exit chord.
 
-The exit chord is Shift, then Ctrl, then Command, then Space, then Return.
-Each key has to still be held when the next one goes down. Once all five are
+The exit chord is Shift, then Ctrl, then Command, then Return.
+Each key has to still be held when the next one goes down. Once all four are
 held, the app waits two seconds before it quits. Letting go cancels it.
 """
 
 HOLD_MS = 2000
 
-EXIT_STEPS = ("shift", "ctrl", "command", "space", "return")
+EXIT_STEPS = ("shift", "ctrl", "command", "return")
 
 LETTER_NAMES = {
     "a": "ay",
@@ -173,7 +173,7 @@ WORDS = (
     "shoe",
 )
 
-WATERMARK = "Shift + Ctrl + Command + Space + Return, hold 2 seconds"
+WATERMARK = "Shift + Ctrl + Command + Return, hold 2 seconds"
 
 
 def hold_fraction(elapsed_ms, hold_ms=HOLD_MS):

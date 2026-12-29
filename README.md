@@ -8,7 +8,7 @@
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
 - **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
-- **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
+- **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
 - **Password practice:** after a parent saves a practice password in Settings, the child can open Password on the home screen and type it. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
@@ -22,7 +22,7 @@ The app calls `https://api.x.ai/v1/tts` with an xAI API key. Provide it any one 
 
 1. **Get a key.** Sign in at [console.x.ai](https://console.x.ai), make sure your team has credits or billing, and create an API key under **API Keys**. Copy it when shown.
 2. **Give it to the app** (pick one):
-   - **Settings screen (recommended).** Hold Shift, Ctrl, Command, Space, Return in order, then release within two seconds to open settings. Paste the key into the hidden field and save. It is stored in your login keyring (schema `kids.typing.XaiApiKey`). Saving an empty field removes it.
+   - **Settings screen (recommended).** Hold Shift, Ctrl, Command, Return in order, then release within two seconds to open settings. Space types normally in the settings fields. Paste the key into the hidden field and save. It is stored in your login keyring (schema `kids.typing.XaiApiKey`). Saving an empty field removes it.
    - **Environment variable.** Start the app with `XAI_API_KEY` set:
      ```bash
      export XAI_API_KEY="your-key-here"
@@ -114,7 +114,7 @@ A press of Space, when it is the child’s turn, picks a new voice and says the 
 
 Letting go of Space does not say the word a second time.
 
-Space does none of this when it is the next step of the parent chord, while a word is already being spoken, or while the first-load bar is already on screen.
+Space does none of this while a word is already being spoken, or while the first-load bar is already on screen.
 
 #### The hint
 
@@ -182,15 +182,14 @@ Hold these keys in order, and do not let go of a key once it is down:
 1. Shift
 2. Ctrl
 3. Command (the Super key)
-4. Space
-5. Return
+4. Return
 
-When the fifth key goes down, a ring in the corner starts filling clockwise.
+When the fourth key goes down, a ring in the corner starts filling clockwise.
 
 - Let go, and settings opens.
-- Keep holding all five for two seconds, and the app quits.
+- Keep holding all four for two seconds, and the app quits.
 
-The corner line reads `Shift + Ctrl + Command + Space + Return, hold 2 seconds`. While the ring is filling it also says to release for settings or keep holding to exit.
+The corner line reads `Shift + Ctrl + Command + Return, hold 2 seconds`. While the ring is filling it also says to release for settings or keep holding to exit. Space is not part of the chord. In Settings it types into the text fields, including the practice password.
 
 Escape, or **Home**, leaves settings. On the black loading page, Escape does not leave. The chord still does.
 
@@ -313,7 +312,7 @@ The picker is toddler-safe: arrow keys or any letter moves the highlight, Space 
 
 ### Profile Management
 
-Behind the parent chord (Shift + Ctrl + Command + Space + Return), the Settings screen now has a **Profiles** section:
+Behind the parent chord (Shift + Ctrl + Command + Return), the Settings screen now has a **Profiles** section:
 
 - Switch between profiles
 - Create new profiles with custom names

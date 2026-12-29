@@ -266,7 +266,6 @@ def main():
                 (Gdk.KEY_Shift_L, 50),
                 (Gdk.KEY_Control_L, 37),
                 (Gdk.KEY_Super_L, 133),
-                (Gdk.KEY_space, 65),
                 (Gdk.KEY_Return, 36),
             )
             win._drop_keys()
@@ -278,9 +277,9 @@ def main():
                 press(win, keyval, keycode)
             if not win.chord.armed or "Keep holding" not in win.watermark.get_text():
                 raise RuntimeError("chord did not arm")
-            if "Command" not in win.watermark.get_text():
+            if "Command" not in win.watermark.get_text() or "Space" in win.watermark.get_text():
                 raise RuntimeError("watermark lost the exit command")
-            release(win, Gdk.KEY_space, 65)
+            release(win, Gdk.KEY_Return, 36)
             if win.chord.armed or win.allow_close:
                 raise RuntimeError("letting go did not cancel the exit")
             if win.mode != "settings":
@@ -452,7 +451,6 @@ def main_settings():
                 (Gdk.KEY_Shift_L, 50),
                 (Gdk.KEY_Control_L, 37),
                 (Gdk.KEY_Super_L, 133),
-                (Gdk.KEY_space, 65),
                 (Gdk.KEY_Return, 36),
             )
             for keyval, keycode in sequence:
@@ -482,6 +480,22 @@ def main_settings():
                 raise RuntimeError(note)
             if win.on_key_pressed(None, Gdk.KEY_x, 53, 0) is not False:
                 raise RuntimeError("a letter was stolen from the key field")
+            win.on_key_released(None, Gdk.KEY_x, 53, 0)
+            if win.on_key_pressed(None, Gdk.KEY_space, 65, 0) is not False:
+                raise RuntimeError("Space was stolen from the settings fields")
+            win.on_key_released(None, Gdk.KEY_space, 65, 0)
+            for keyval, keycode in sequence:
+                release(win, keyval, keycode)
+            win.show_home()
+            for keyval, keycode in sequence:
+                press(win, keyval, keycode)
+            if not win.chord.armed or win.mode != "home":
+                raise RuntimeError("the chord did not arm on the home screen")
+            release(win, Gdk.KEY_Return, 36)
+            if win.mode != "settings":
+                raise RuntimeError("releasing the home chord did not open settings")
+            for keyval, keycode in sequence:
+                release(win, keyval, keycode)
             win.key_entry.set_text("override-key")
             win._save_key()
             if saved.get("key") != "override-key":
@@ -838,15 +852,17 @@ def main_toddler():
                 (Gdk.KEY_Shift_L, 50),
                 (Gdk.KEY_Control_L, 37),
                 (Gdk.KEY_Super_L, 133),
-                (Gdk.KEY_space, 65),
             ):
                 press(win, keyval, keycode)
-            if speaker.said != [word, word, word] or win.chord.progress != 4:
-                raise RuntimeError(
-                    f"chord space spoke {speaker.said} progress {win.chord.progress}"
-                )
+            press(win, Gdk.KEY_space, 65)
+            if win.chord.progress != 3 or win.chord.armed:
+                raise RuntimeError(f"space changed the chord {win.chord.progress}")
+            if speaker.picks != 3 or speaker.warmed[-1][0] != "leo":
+                raise RuntimeError(f"space did not repeat the word {speaker.picks} {speaker.warmed}")
+            release(win, Gdk.KEY_space, 65)
+            speaker.on_letters_done()
+            speaker.finish()
             for keyval, keycode in (
-                (Gdk.KEY_space, 65),
                 (Gdk.KEY_Super_L, 133),
                 (Gdk.KEY_Control_L, 37),
                 (Gdk.KEY_Shift_L, 50),
@@ -863,7 +879,7 @@ def main_toddler():
             press(win, Gdk.KEY_space, 65)
             if win.hint_key.get_visible():
                 raise RuntimeError("the hint showed before a second")
-            if speaker.picks != 3 or len(speaker.warmed) != 3:
+            if speaker.picks != 4 or len(speaker.warmed) != 4:
                 raise RuntimeError(
                     f"space did not say the word {speaker.picks} {len(speaker.warmed)}"
                 )
@@ -892,7 +908,7 @@ def main_toddler():
                         speaker.voices != voices_before
                         or speaker.said != said_before
                         or len(speaker.warmed) != warmed_before
-                        or speaker.picks != 3
+                        or speaker.picks != 4
                     ):
                         raise RuntimeError("releasing space said the word again")
                 except Exception as exc:
@@ -1007,7 +1023,6 @@ def main_focus():
             press(win, Gdk.KEY_Shift_L, 50)
             press(win, Gdk.KEY_Control_L, 37)
             press(win, Gdk.KEY_Super_L, 133)
-            press(win, Gdk.KEY_space, 65)
             press(win, Gdk.KEY_Return, 36)
             
             if not win.chord.armed:
@@ -1015,7 +1030,6 @@ def main_focus():
             
             # Clean up
             release(win, Gdk.KEY_Return, 36)
-            release(win, Gdk.KEY_space, 65)
             release(win, Gdk.KEY_Super_L, 133)
             release(win, Gdk.KEY_Control_L, 37)
             release(win, Gdk.KEY_Shift_L, 50)
@@ -2022,6 +2036,9 @@ def main_password():
                 tap(win, _password_keyval(fake[0].lower()), 0)
                 if win.practice.pos != 0:
                     raise RuntimeError("lowercase matched an uppercase password letter")
+                tap(win, Gdk.KEY_space, 65)
+                if win.practice.pos != 0 or not win.practice.failed_round:
+                    raise RuntimeError("Space was not typed in password practice")
                 win.practice.restart_round()
                 win._render_password()
                 for character in fake:
