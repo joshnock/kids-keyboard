@@ -503,7 +503,18 @@ def main_settings():
             if win.profiles_list.get_height() > 800:
                 raise RuntimeError("the Profiles tab grew past 800 px")
             win.show_settings_tab("settings")
-            pump(0.2)
+            for _attempt in range(20):
+                pump(0.1)
+                ok, bounds = win.key_entry.compute_bounds(win)
+                if ok and bounds.size.width >= 600:
+                    break
+            for field in (win.key_entry, win.username_entry, win.password_entry):
+                ok, bounds = field.compute_bounds(win)
+                if not ok or bounds.size.width < 600 or bounds.size.width > 680:
+                    raise RuntimeError(f"settings field width {bounds.size.width if ok else 'missing'}")
+                center = bounds.origin.x + bounds.size.width / 2
+                if abs(center - win.get_width() / 2) > 40:
+                    raise RuntimeError(f"settings field was not centered at {center:.0f}")
             for control in (
                 win.username_entry,
                 win.password_entry,
@@ -2204,15 +2215,41 @@ def main_password():
                     raise RuntimeError("releasing Ctrl left the login hint up")
                 win.practice.restart_round()
                 win._render_password()
-                press(win, Gdk.KEY_Shift_L, 50)
                 press(win, Gdk.KEY_Control_L, 37)
                 pump(1.2)
-                if win.login_hint.get_visible() or win._login_hint_pending:
-                    raise RuntimeError("the parent chord showed the login hint")
-                release(win, Gdk.KEY_Control_L, 37)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("holding Ctrl did not show the login hint")
+                press(win, Gdk.KEY_Shift_L, 50)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("Shift while Ctrl was held hid the login hint")
                 release(win, Gdk.KEY_Shift_L, 50)
+                release(win, Gdk.KEY_Control_L, 37)
+                press(win, Gdk.KEY_Shift_L, 50)
+                press(win, Gdk.KEY_Control_L, 37)
+                if not win.speaker.said or win.speaker.said[-1] != kids_password.FAKE_USERNAME[0]:
+                    raise RuntimeError("Ctrl after Shift did not say the next character")
+                pump(1.2)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("Ctrl after Shift did not show the login hint")
+                press(win, Gdk.KEY_Super_L, 133)
+                if win.login_hint.get_visible():
+                    raise RuntimeError("Command did not hide the login hint")
+                press(win, Gdk.KEY_Return, 36)
+                if not win.chord.armed:
+                    raise RuntimeError("the parent chord did not arm during login practice")
+                release(win, Gdk.KEY_Return, 36)
+                if win.mode != "settings":
+                    raise RuntimeError("releasing the login chord did not open settings")
+                for keyval, keycode in (
+                    (Gdk.KEY_Return, 36),
+                    (Gdk.KEY_Super_L, 133),
+                    (Gdk.KEY_Control_L, 37),
+                    (Gdk.KEY_Shift_L, 50),
+                ):
+                    release(win, keyval, keycode)
+                win.show_password_practice()
                 if win.mode != "password":
-                    raise RuntimeError("a partial chord left login practice")
+                    raise RuntimeError("login practice did not restart after settings")
                 for character in kids_password.FAKE_USERNAME:
                     tap(win, _password_keyval(character), 0)
                 if win.practice.step != "password" or win.practice.prompt() != "Type your password":

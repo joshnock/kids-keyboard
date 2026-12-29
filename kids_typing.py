@@ -2350,15 +2350,23 @@ class KidsWindow(Gtk.ApplicationWindow):
         profiles.append(profiles_buttons)
 
         secrets = self._settings_column()
+        secrets.set_size_request(640, -1)
+        secrets.set_hexpand(False)
         label = Gtk.Label(label="xAI API key")
         label.add_css_class("settings-label")
         self.key_entry = Gtk.PasswordEntry()
         self.key_entry.set_show_peek_icon(True)
         self.key_entry.set_size_request(640, -1)
+        self.key_entry.set_hexpand(False)
+        self.key_entry.set_halign(Gtk.Align.CENTER)
         self.key_note = Gtk.Label(label="")
         self.key_note.add_css_class("settings-note")
         self.key_note.set_wrap(True)
+        self.key_note.set_width_chars(42)
         self.key_note.set_max_width_chars(42)
+        self.key_note.set_size_request(640, -1)
+        self.key_note.set_hexpand(False)
+        self.key_note.set_halign(Gtk.Align.CENTER)
         self.key_note.set_justify(Gtk.Justification.CENTER)
         self.key_note.set_visible(False)
         save = Gtk.Button(label="Save key")
@@ -2372,10 +2380,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.username_entry = Gtk.PasswordEntry()
         self.username_entry.set_show_peek_icon(True)
         self.username_entry.set_size_request(640, -1)
+        self.username_entry.set_hexpand(False)
+        self.username_entry.set_halign(Gtk.Align.CENTER)
         self.username_note = Gtk.Label(label="")
         self.username_note.add_css_class("settings-note")
         self.username_note.set_wrap(True)
+        self.username_note.set_width_chars(48)
         self.username_note.set_max_width_chars(48)
+        self.username_note.set_size_request(640, -1)
+        self.username_note.set_hexpand(False)
+        self.username_note.set_halign(Gtk.Align.CENTER)
         self.username_note.set_justify(Gtk.Justification.CENTER)
         username_buttons = Gtk.Box(spacing=8)
         username_buttons.set_halign(Gtk.Align.CENTER)
@@ -2394,10 +2408,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.password_entry = Gtk.PasswordEntry()
         self.password_entry.set_show_peek_icon(True)
         self.password_entry.set_size_request(640, -1)
+        self.password_entry.set_hexpand(False)
+        self.password_entry.set_halign(Gtk.Align.CENTER)
         self.password_note = Gtk.Label(label="")
         self.password_note.add_css_class("settings-note")
         self.password_note.set_wrap(True)
+        self.password_note.set_width_chars(48)
         self.password_note.set_max_width_chars(48)
+        self.password_note.set_size_request(640, -1)
+        self.password_note.set_hexpand(False)
+        self.password_note.set_halign(Gtk.Align.CENTER)
         self.password_note.set_justify(Gtk.Justification.CENTER)
         password_buttons = Gtk.Box(spacing=8)
         password_buttons.set_halign(Gtk.Align.CENTER)
@@ -2423,7 +2443,15 @@ class KidsWindow(Gtk.ApplicationWindow):
         secrets.append(password_buttons)
 
         self.profiles_scroll = self._settings_scroll(profiles)
-        self.settings_scroll = self._settings_scroll(secrets)
+        # Keep the Settings column near 640 px. A long note otherwise stretches
+        # the fields across the whole window.
+        secrets_clamp = Gtk.ScrolledWindow()
+        secrets_clamp.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        secrets_clamp.set_max_content_width(640)
+        secrets_clamp.set_propagate_natural_width(True)
+        secrets_clamp.set_halign(Gtk.Align.CENTER)
+        secrets_clamp.set_child(secrets)
+        self.settings_scroll = self._settings_scroll(secrets_clamp)
         self.settings_tabs = Gtk.Stack()
         self.settings_tabs.set_hexpand(True)
         self.settings_tabs.set_vexpand(True)
@@ -3537,12 +3565,16 @@ class KidsWindow(Gtk.ApplicationWindow):
                     self._disarm_exit()
                     if self.mode == "password" and name == "return":
                         self._password_submit()
-            if chord_result in ("advance", "arm") or self.chord.armed:
-                if self.mode == "password":
-                    self._cancel_login_hint()
-                return True
-            if self.mode == "password" and name == "ctrl":
+            if self.mode == "password" and (
+                name == "command" or chord_result == "arm" or self.chord.armed
+            ):
+                # Shift and Ctrl are also how a child types a capital and asks
+                # for the hint. The chord is only unmistakable once Command is down.
+                self._cancel_login_hint()
+            if self.mode == "password" and name == "ctrl" and not self.chord.armed:
                 self._press_login_ctrl()
+                return True
+            if chord_result in ("advance", "arm") or self.chord.armed:
                 return True
             if name != "return" or self.mode not in ("home", "theme_picker", "arcade_list"):
                 return True
