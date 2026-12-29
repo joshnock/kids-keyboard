@@ -224,60 +224,144 @@ class TestLetterInvaders(unittest.TestCase):
         
         self.assertGreater(len(game.letters), 0)
 
-    def test_letters_start_very_slow(self):
-        """Letters barely move until the player types a correct one."""
+    def test_letters_start_slow_at_the_beginner_tier(self):
+        """Beginner starts at the slowest tier: one letter every five seconds."""
+        from kids_arcade import INVADER_TIERS, Letter, tier_fall_speed
         game = create_game(difficulty="beginner", seed=42)
+        self.assertEqual(game.tier, 0)
+        self.assertAlmostEqual(game.spawn_interval, 1.0 / INVADER_TIERS[0])
         game.spawn_timer = 999.0
-        from kids_arcade import Letter
         letter = Letter(char="A", x=0.5, y=0.1, velocity=game.fall_speed)
         game.letters = [letter]
         update_game(game, 1.0)
-        self.assertLess(letter.y - 0.1, 0.04)
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+        self.assertAlmostEqual(letter.y - 0.1, tier_fall_speed(0), places=6)
+        self.assertLess(letter.y - 0.1, 0.08)
 
-    def test_correct_letter_speeds_the_fall(self):
-        """Each correct letter speeds every letter still in the air."""
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
+
+class TestInvaderTiers(unittest.TestCase):
+    """Difficulty tiers: letters per second, graduated by a clean run."""
+
+    def _game(self, difficulty="beginner"):
         from kids_arcade import Letter
-        high = Letter(char="A", x=0.3, y=0.2, velocity=game.fall_speed)
-        low = Letter(char="B", x=0.7, y=0.4, velocity=game.fall_speed)
-        game.letters = [high, low]
+        game = create_game(difficulty=difficulty, seed=7)
+        game.spawn_timer = 999.0
+        game.letters = []
+        self.Letter = Letter
+        return game
+
+    def _type_clean(self, game, count):
+        for _ in range(count):
+            game.letters.append(self.Letter(char="Q", x=0.5, y=0.3, velocity=game.fall_speed))
+            self.assertTrue(type_letter(game, "q"))
+
+    def test_tiers_are_rising_rates_in_letters_per_second(self):
+        from kids_arcade import INVADER_FALL_SECONDS, INVADER_TIERS, tier_rate
+        self.assertEqual(INVADER_TIERS, (0.2, 0.33, 0.5, 0.75, 1.0, 1.5))
+        self.assertEqual(list(INVADER_TIERS), sorted(INVADER_TIERS))
+        self.assertEqual(len(INVADER_FALL_SECONDS), len(INVADER_TIERS))
+        self.assertEqual(list(INVADER_FALL_SECONDS), sorted(INVADER_FALL_SECONDS, reverse=True))
+        self.assertEqual(tier_rate(99), INVADER_TIERS[-1])
+        self.assertEqual(tier_rate(-3), INVADER_TIERS[0])
+
+    def test_starting_tier_follows_the_profile_difficulty(self):
+        from kids_arcade import INVADER_TIERS
+        self.assertEqual(create_game("beginner").tier, 0)
+        self.assertEqual(create_game("medium").tier, 2)
+        self.assertEqual(create_game("advanced").tier, 3)
+        self.assertEqual(create_game("unknown").tier, 0)
+        medium = create_game("medium")
+        self.assertAlmostEqual(medium.spawn_interval, 1.0 / INVADER_TIERS[2])
+
+    def test_spawn_rate_matches_the_tier(self):
+        """Over 20 seconds at 0.5 letters per second, about 10 letters arrive."""
+        game = create_game("medium", seed=3)
+        spawned = 0
+        for _ in range(200):
+            update_game(game, 0.1)
+            spawned += sum(1 for kind, _ in game.events if kind == "spawned")
+            game.events.clear()
+            for letter in game.letters:
+                letter.exploding = True  # keep the screen clear
+        self.assertIn(spawned, (10, 11))
+
+    def test_a_clean_run_graduates_to_the_next_tier(self):
+        from kids_arcade import TIER_RUN, drain_events, tier_progress
+        game = self._game()
+        self._type_clean(game, TIER_RUN - 1)
+        self.assertEqual(game.tier, 0)
+        self.assertEqual(tier_progress(game), (TIER_RUN - 1, TIER_RUN))
+        drain_events(game)
+        self._type_clean(game, 1)
+        self.assertEqual(game.tier, 1)
+        self.assertEqual(game.streak, 0)
+        self.assertGreater(game.celebrate_timer, 0)
+        self.assertIn(("graduated", 1), drain_events(game))
+        self.assertAlmostEqual(game.spawn_interval, 1 / 0.33)
+
+    def test_a_wrong_key_resets_the_run_without_demoting(self):
+        from kids_arcade import TIER_RUN
+        game = self._game("medium")
+        self._type_clean(game, TIER_RUN - 2)
+        game.letters.append(self.Letter(char="A", x=0.5, y=0.3, velocity=game.fall_speed))
+        self.assertFalse(type_letter(game, "z"))
+        self.assertEqual(game.streak, 0)
+        self.assertEqual(game.tier, 2)
+        self.assertEqual(game.mistakes, 1)
+
+    def test_a_wrong_key_with_an_empty_sky_is_not_a_mistake(self):
+        game = self._game()
+        self.assertFalse(type_letter(game, "z"))
+        self.assertEqual(game.mistakes, 0)
+
+    def test_a_letter_reaching_the_bottom_is_a_mistake_counted_once(self):
+        from kids_arcade import drain_events
+        game = self._game()
+        self._type_clean(game, 4)
+        letter = self.Letter(char="M", x=0.5, y=0.931, velocity=game.fall_speed)
+        game.letters.append(letter)
+        drain_events(game)
+        update_game(game, 0.2)
+        self.assertTrue(letter.landed)
+        self.assertEqual(game.streak, 0)
+        self.assertEqual(game.mistakes, 1)
+        update_game(game, 0.1)
+        self.assertEqual(game.mistakes, 1)
+        self.assertIn(("mistake", "landed"), drain_events(game))
+        # A landed letter can no longer be typed for points.
+        self.assertFalse(type_letter(game, "m"))
+
+    def test_the_top_tier_stays_put(self):
+        from kids_arcade import INVADER_TIERS, TIER_RUN, set_tier
+        game = self._game("advanced")
+        set_tier(game, len(INVADER_TIERS) - 1)
+        self._type_clean(game, TIER_RUN * 2)
+        self.assertEqual(game.tier, len(INVADER_TIERS) - 1)
+        self.assertEqual(game.streak, TIER_RUN)
+
+    def test_hits_and_spawns_are_reported_for_the_voice(self):
+        from kids_arcade import drain_events
+        game = create_game("beginner", seed=11)
         update_game(game, 0.05)
-        before = high.y - 0.2
-        type_letter(game, "B")
-        self.assertAlmostEqual(game.fall_speed, game.FALL_SPEED + game.SPEED_PER_HIT)
-        y_at_hit = high.y
-        update_game(game, 0.05)
-        self.assertGreater(high.y - y_at_hit, before * 1.5)
+        events = drain_events(game)
+        spawned = [value for kind, value in events if kind == "spawned"]
+        self.assertEqual(len(spawned), 1)
+        self.assertTrue(type_letter(game, spawned[0]))
+        self.assertIn(("hit", spawned[0]), drain_events(game))
+        self.assertEqual(drain_events(game), [])
 
-    def test_fall_speed_eases_back_a_little_faster_than_it_rises(self):
-        """A quiet second undoes more than one correct letter added."""
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
-        from kids_arcade import Letter
-        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
-        self.assertGreater(game.SLOW_PER_SECOND, game.SPEED_PER_HIT)
-        for _ in range(4):
-            game.letters.append(Letter(char="A", x=0.5, y=0.3, velocity=game.fall_speed))
-            type_letter(game, "A")
-        raised = game.fall_speed
-        update_game(game, 0.5)
-        self.assertAlmostEqual(
-            raised - game.fall_speed,
-            game.SLOW_PER_SECOND * 0.5,
-        )
-        self.assertLess(game.fall_speed, raised - game.SPEED_PER_HIT * 0.5)
-        update_game(game, 8.0)
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+    def test_new_letters_are_announced_only_at_calm_tiers(self):
+        from kids_arcade import announce_spawns, set_tier
+        game = self._game()
+        calm = []
+        for tier in range(6):
+            set_tier(game, tier)
+            calm.append(announce_spawns(game))
+        self.assertEqual(calm, [True, True, True, False, False, False])
 
-    def test_wrong_letter_does_not_speed_the_fall(self):
-        game = create_game(difficulty="beginner", seed=42)
-        game.spawn_timer = 999.0
-        from kids_arcade import Letter
-        game.letters = [Letter(char="A", x=0.5, y=0.2, velocity=game.fall_speed)]
-        self.assertFalse(type_letter(game, "Z"))
-        self.assertEqual(game.fall_speed, game.FALL_SPEED)
+    def test_letter_voice_text_uses_the_app_letter_phrases(self):
+        from kids_arcade import letter_voice_text
+        self.assertEqual(letter_voice_text("b"), "B")
+        self.assertEqual(letter_voice_text("Z"), "zee")
 
     def test_letters_ease_off_near_the_ground(self):
         """A letter close to the ground moves a little slower than one up high."""
@@ -351,6 +435,182 @@ class TestLetterInvaders(unittest.TestCase):
             # Test would return None for empty directory
             # (actual implementation tested in widget initialization)
             self.assertTrue(True)  # Logic test passes
+
+    def test_beam_angle_matches_the_hit_angle_for_an_off_center_letter(self):
+        """The drawn beam uses the same angle that makes an off-center letter glow."""
+        from kids_arcade import radar_beam_pixels, radar_letter_angle
+
+        x, y = 0.82, 0.22
+        hit_angle = radar_letter_angle(x, y)
+        width, playfield = 1280, 744
+        origin_x, origin_y, end_x, end_y = radar_beam_pixels(hit_angle, width, playfield)
+        letter_x = x * width
+        letter_y = y * playfield
+        cross = (end_x - origin_x) * (letter_y - origin_y) - (end_y - origin_y) * (
+            letter_x - origin_x
+        )
+        self.assertAlmostEqual(cross, 0, delta=1.5)
+        along = (letter_x - origin_x) * (end_x - origin_x) + (letter_y - origin_y) * (
+            end_y - origin_y
+        )
+        self.assertGreater(along, 0)
+
+        for corner_x, corner_y, pixel_x in ((0.0, 0.0, 0.0), (1.0, 0.0, width)):
+            angle = radar_letter_angle(corner_x, corner_y)
+            _, _, beam_x, beam_y = radar_beam_pixels(angle, width, playfield)
+            self.assertAlmostEqual(beam_x, pixel_x, delta=1.5)
+            self.assertAlmostEqual(beam_y, 0.0, delta=1.5)
+            self.assertAlmostEqual(angle, radar_letter_angle(corner_x, corner_y))
+
+
+class TestWhackAMole(unittest.TestCase):
+    """Whack-a-Mole stays gentle: a miss just sends the mole home."""
+
+    def _spawned(self, difficulty="beginner", seed=1):
+        from kids_arcade import create_whack, update_whack
+
+        game = create_whack(difficulty=difficulty, seed=seed)
+        game.spawn_timer = 0
+        update_whack(game, 0.05)
+        self.assertEqual(len(game.moles), 1)
+        return game
+
+    def test_a_typed_letter_bonks_that_mole(self):
+        from kids_arcade import type_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        self.assertTrue(mole.char.isupper())
+        self.assertTrue(type_whack(game, mole.char.lower()))
+        self.assertEqual(mole.phase, "bonked")
+        self.assertEqual(game.score, 1)
+
+    def test_a_wrong_letter_does_not_fail_the_game(self):
+        from kids_arcade import type_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        wrong = "A" if mole.char != "A" else "B"
+        self.assertFalse(type_whack(game, wrong))
+        self.assertEqual(game.score, 0)
+        self.assertNotEqual(mole.phase, "bonked")
+        self.assertFalse(hasattr(game, "lives"))
+
+    def test_a_missed_mole_ducks_and_the_score_stays(self):
+        from kids_arcade import WHACK_DUCK, update_whack
+
+        game = self._spawned()
+        mole = game.moles[0]
+        mole.phase = "up"
+        mole.age = mole.stay
+        update_whack(game, 0.02)
+        self.assertEqual(mole.phase, "ducking")
+        self.assertEqual(game.score, 0)
+        mole.age = WHACK_DUCK
+        update_whack(game, 0.02)
+        self.assertEqual(game.moles, [])
+        self.assertEqual(game.score, 0)
+
+    def test_pace_follows_difficulty_and_beginner_shows_one_mole(self):
+        from kids_arcade import create_whack, update_whack, whack_pace
+
+        beginner = whack_pace("beginner")
+        advanced = whack_pace("advanced")
+        self.assertGreater(beginner["interval"], advanced["interval"])
+        self.assertGreater(beginner["stay"], advanced["stay"])
+        self.assertEqual(beginner["max_up"], 1)
+
+        game = create_whack(difficulty="beginner", seed=4)
+        game.spawn_timer = 0
+        for _ in range(12):
+            update_whack(game, 0.4)
+            visible = [mole for mole in game.moles if mole.phase in ("rising", "up")]
+            self.assertLessEqual(len(visible), 1)
+            self.assertEqual(len({mole.hole for mole in game.moles}), len(game.moles))
+
+    def test_medium_letters_are_lowercase(self):
+        game = self._spawned(difficulty="medium", seed=5)
+        self.assertTrue(game.moles[0].char.islower())
+
+    def test_missing_sprites_fall_back_to_placeholders(self):
+        import tempfile
+        from pathlib import Path
+        from kids_arcade import whack_sprite_path
+
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(whack_sprite_path("moles/mole_up", directory))
+            self.assertIsNone(whack_sprite_path("../secret", directory))
+            moles = Path(directory) / "moles"
+            moles.mkdir()
+            art = moles / "mole_up.png"
+            art.write_bytes(b"placeholder")
+            self.assertEqual(whack_sprite_path("moles/mole_up", directory), art)
+            big = moles / "mole_up@2x.png"
+            big.write_bytes(b"placeholder")
+            self.assertEqual(whack_sprite_path("moles/mole_up", directory), big)
+            self.assertIsNone(whack_sprite_path("holes/hole_back", directory))
+
+    def test_shipped_art_covers_every_sprite(self):
+        from kids_arcade import whack_sprite_names, whack_sprite_path
+        missing = [name for name in whack_sprite_names() if whack_sprite_path(name) is None]
+        self.assertEqual(missing, [])
+
+    def test_grid_is_the_two_by_four_layout_at_scale_085(self):
+        from kids_arcade import (
+            WHACK_HOLE_PIXELS, WHACK_SCALE, whack_hole_origin, whack_hole_order, whack_view,
+        )
+        self.assertEqual(WHACK_SCALE, 0.85)
+        self.assertEqual(sorted({x for x, _ in WHACK_HOLE_PIXELS}), [235, 505, 775, 1045])
+        self.assertEqual(sorted({y for _, y in WHACK_HOLE_PIXELS}), [480, 710])
+        self.assertEqual(whack_view(1280, 800), (1.0, 0.0, 0.0))
+        self.assertEqual(whack_hole_origin(235, 480, 0.85), (235 - 128 * 0.85, 480 - 206 * 0.85))
+        order = whack_hole_order()
+        ys = [WHACK_HOLE_PIXELS[i][1] for i in order]
+        self.assertEqual(ys, sorted(ys))
+
+    def test_poses_and_letter_boxes(self):
+        from kids_arcade import (
+            Mole, WHACK_DUCK, WHACK_RISE, mole_pose, mole_sprite_name, whack_letter_box,
+        )
+        mole = Mole(char="B", hole=0, shirt="pink")
+        self.assertEqual(mole_pose(mole), "duck")
+        mole.age = WHACK_RISE * 0.7
+        self.assertEqual(mole_pose(mole), "peek")
+        mole.phase, mole.age = "up", 0.1
+        self.assertEqual(mole_pose(mole), "up")
+        self.assertEqual(mole_sprite_name("up", "pink"), "moles/mole_up_shirt_pink")
+        self.assertEqual(mole_sprite_name("up", "white"), "moles/mole_up")
+        mole.phase, mole.age = "ducking", WHACK_DUCK * 0.8
+        self.assertEqual(mole_pose(mole), "duck")
+        mole.phase = "bonked"
+        self.assertEqual(mole_pose(mole), "bonked")
+        self.assertEqual(whack_letter_box("up"), (67, 132, 122, 88))
+        self.assertEqual(whack_letter_box("bonked"), (76, 144, 104, 77))
+        self.assertIsNone(whack_letter_box("peek"))
+        self.assertIsNone(whack_letter_box("duck"))
+
+    def test_letter_size_is_086_of_the_box_and_wide_letters_shrink(self):
+        from kids_arcade import whack_letter_size
+        box = (67, 132, 122, 88)
+        narrow = whack_letter_size("I", box, 1.0, lambda size: size * 0.3)
+        self.assertAlmostEqual(narrow, 0.86 * 88)
+        wide = whack_letter_size("W", box, 1.0, lambda size: size * 1.9)
+        self.assertAlmostEqual(wide * 1.9, 0.92 * 122)
+
+    def test_each_pop_gets_a_shirt_and_each_game_a_background(self):
+        from kids_arcade import WHACK_BACKGROUNDS, WHACK_SHIRTS, create_whack, update_whack
+        shirts = set()
+        backgrounds = set()
+        for seed in range(30):
+            game = create_whack("advanced", seed=seed)
+            backgrounds.add(game.background)
+            game.spawn_timer = 0
+            for _ in range(20):
+                update_whack(game, 0.5)
+                shirts.update(mole.shirt for mole in game.moles)
+        self.assertTrue(shirts <= set(WHACK_SHIRTS))
+        self.assertGreaterEqual(len(shirts), 4)
+        self.assertEqual(backgrounds, set(WHACK_BACKGROUNDS))
 
 
 if __name__ == "__main__":

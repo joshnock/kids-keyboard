@@ -7,6 +7,7 @@
 
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
+- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
@@ -125,6 +126,52 @@ Hold Space for one second. A quiet laptop keyboard appears under the word.
 
 Releasing Space hides the hint. If the child types the correct letter while Space is still held, the coral key moves to the next letter. When the word is finished, the hint goes away.
 
+### Arcade mode
+
+**Arcade** is the third tile on the home screen. It opens a gallery of game tiles.
+
+- **One highlight.** Exactly one tile is lit with a thick gold border, a glow, and a small grow. Hovering with the mouse and the arrow keys move that same highlight, so two tiles are never lit at once.
+- **Starting a game.** One click on a tile starts it. Enter or Space starts the lit tile.
+- **Leaving a game.** Escape or the **Arcade** button goes back to the gallery.
+
+The profile difficulty (Beginner, Medium, Advanced) sets the letter case in both games: capitals, lowercase, or a mix. You type either case.
+
+#### Letter Invaders
+
+Letters fall from the top of a starry sky toward a radar station. Typing a letter blasts the lowest matching one. A radar beam sweeps the sky and makes letters glow as it passes over them.
+
+The game has six **levels**. Each level is a pace, measured in letters per second:
+
+| Level | Letters per second | One new letter every | Seconds to fall |
+| --- | --- | --- | --- |
+| 1 | 0.2 | 5 s | 14 |
+| 2 | 0.33 | 3 s | 12 |
+| 3 | 0.5 | 2 s | 10 |
+| 4 | 0.75 | 1.3 s | 8.5 |
+| 5 | 1.0 | 1 s | 7 |
+| 6 | 1.5 | 0.67 s | 6 |
+
+- **Starting level.** It comes from the profile difficulty: Beginner starts on level 1, Medium on level 3, and Advanced on level 4.
+- **Going up a level.** Type **10 letters in a row with no mistakes**. A row of ten stars at the top of the screen fills in as the child types. When it's full, **LEVEL UP!** appears with a ring of stars and a pew-boom sound, and the next level starts.
+- **Mistakes.** A wrong key is a mistake, but only while there is a letter in the sky to type. A letter that reaches the ground is also a mistake. A mistake empties the stars and the run starts over.
+- **No going down.** A mistake never drops a level. Small children get frustrated when the game gets easier because of them, so the game only ever goes up. On level 6 the stars keep filling, but there is no level 7.
+
+**Voice.** The letters are spoken in the same Grok voices as Infant mode, through the same cache.
+
+- When a letter is blasted, its name is spoken ("B!").
+- On levels 1 to 3 (half a letter per second or slower), each new letter is also named as it appears. That helps a three-year-old find it. On faster levels this stays quiet, so voices don't pile up.
+- A to Z clips are fetched and decoded in the background. That starts at launch and again when the game opens, and play never waits for it.
+- Without a key, or while the API is out of credits, play continues. A Grok clip of that letter in any other voice plays if one is cached. If none is, espeak-ng, espeak, or macOS say speaks it. If none of those are installed, the letter is silent. After an API failure, downloads pause for 8 minutes, exactly as in Toddler mode.
+
+#### Whack-a-Mole
+
+Eight holes sit in a sunny garden, two rows of four. Moles pop up wearing t-shirts, and each shirt has a big letter on it. Type the letter to bonk that mole: stars burst over its head and it drops back into its hole.
+
+- **No fail state.** A mole nobody types just ducks home. A wrong key does nothing.
+- **Pace.** It follows the profile difficulty. On Beginner, one mole is up at a time, a new one comes every 2.6 s, and each stays about 4 s. On Medium, up to two moles are up and each stays 2.6 s. On Advanced, up to three are up and each stays 1.8 s.
+- **Variety.** Every pop gets a random shirt colour, and every game gets a random garden background: day, veggie patch, or evening meadow.
+- **Art.** The art lives in `assets/arcade/whack-a-mole/` (moles, holes, dirt puffs, bonk stars, backgrounds). If a file is missing, the game draws a simple Cairo placeholder instead.
+
 ## Parents
 
 There is no settings button. The way out is the same chord that opens settings.
@@ -211,6 +258,8 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_voice.py` | The voice roster, the xAI download, the mp3 cache, and the keyring |
 | `kids_mix.py` | Decode, mix, and the one playback stream. Also the rule that a toddler word is not spoken until every required clip is in memory |
 | `kids_ring.py` | The donut that fills while the exit chord is held |
+| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
+| `kids_profiles.py` | Profiles, themes, and the saved difficulty |
 | `test_kids_*.py` | Tests for those pieces |
 
 Tests that do not take over the screen:
@@ -220,9 +269,17 @@ python3 test_kids_logic.py
 python3 test_kids_mix.py
 python3 test_kids_voice.py
 python3 test_kids_ring.py
+python3 test_kids_profiles.py
+python3 test_hint_keyboard.py
+python3 test_arcade_voice.py
+python3 -m unittest test_kids_arcade
 python3 test_kids_window.py --toddler
 python3 test_kids_window.py --settings
 python3 test_kids_window.py --focus
+python3 test_kids_window.py --arcade
+python3 test_kids_window.py --arcade-gallery
+python3 test_kids_window.py --whack
+KIDS_SHOT_DIR=/tmp/shots python3 test_kids_window.py --arcade-screenshots
 ```
 
 `python3 test_kids_window.py` with no flag presents the real window, exercises both modes, and closes itself. `--loading` checks the startup page. The snapshot it takes depends on the GTK renderer and can come back empty on this compositor, so it is a poor pass/fail gate. `--focus` is a regression test that verifies keys from unfocused windows are ignored.

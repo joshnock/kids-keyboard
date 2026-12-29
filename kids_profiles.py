@@ -7,6 +7,7 @@ future word_stats (spaced repetition practice data).
 
 import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -119,32 +120,39 @@ def save_profiles(profiles, active_index):
         active_index = 0
     
     path = profiles_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    
     data = {
         "profiles": [p.to_dict() for p in profiles],
         "active_index": active_index,
     }
-    
-    # Atomic write: write to temp file, then rename
-    fd, temp_path = tempfile.mkstemp(
-        dir=path.parent,
-        prefix=".profiles-",
-        suffix=".tmp",
-        text=True,
-    )
+
+    # Atomic write: write to temp file, then rename.
+    # An unwritable data dir must not raise into startup or a key handler.
+    temp_path = None
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(
+            dir=path.parent,
+            prefix=".profiles-",
+            suffix=".tmp",
+            text=True,
+        )
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp_path, path)
-    except:
-        try:
-            os.unlink(temp_path)
-        except:
-            pass
-        raise
+        return True
+    except OSError:
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
+        print(
+            "kids-typing: could not save profiles; the data folder is not writable",
+            file=sys.stderr,
+        )
+        return False
 
 
 def get_active_profile(profiles, active_index):
