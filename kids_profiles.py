@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 
@@ -21,7 +22,18 @@ DEFAULT_DIFFICULTY = "beginner"
 class Profile:
     """One child's profile with theme, difficulty, and stats."""
     
-    def __init__(self, name, theme=None, completed_words=0, word_stats=None, difficulty=None):
+    def __init__(
+        self,
+        name,
+        theme=None,
+        completed_words=0,
+        word_stats=None,
+        difficulty=None,
+        profile_id=None,
+        password_stage=0,
+        password_streak=0,
+        password_best=0,
+    ):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
         self.completed_words = completed_words
@@ -30,14 +42,22 @@ class Profile:
         self.word_stats = word_stats or {}
         # Difficulty level for toddler mode
         self.difficulty = difficulty if difficulty in DIFFICULTIES else DEFAULT_DIFFICULTY
+        self.id = profile_id or uuid.uuid4().hex
+        self.password_stage = _clamp_stage(password_stage)
+        self.password_streak = _clamp_count(password_streak)
+        self.password_best = _clamp_count(password_best)
     
     def to_dict(self):
         return {
+            "id": self.id,
             "name": self.name,
             "theme": self.theme,
             "completed_words": self.completed_words,
             "word_stats": self.word_stats,
             "difficulty": self.difficulty,
+            "password_stage": self.password_stage,
+            "password_streak": self.password_streak,
+            "password_best": self.password_best,
         }
     
     @classmethod
@@ -50,13 +70,40 @@ class Profile:
         difficulty = data.get("difficulty", DEFAULT_DIFFICULTY)
         if difficulty not in DIFFICULTIES:
             difficulty = DEFAULT_DIFFICULTY
+        profile_id = data.get("id")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            profile_id = None
         return cls(
             name=data.get("name", ""),
             theme=theme,
             completed_words=data.get("completed_words", 0),
             word_stats=data.get("word_stats", {}),
             difficulty=difficulty,
+            profile_id=profile_id,
+            password_stage=data.get("password_stage", 0),
+            password_streak=data.get("password_streak", 0),
+            password_best=data.get("password_best", 0),
         )
+
+
+def _clamp_stage(value):
+    try:
+        stage = int(value)
+    except (TypeError, ValueError):
+        return 0
+    if stage < 0:
+        return 0
+    if stage > 2:
+        return 2
+    return stage
+
+
+def _clamp_count(value):
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, count)
 
 
 def profiles_path():
@@ -97,13 +144,20 @@ def load_profiles():
         if "active_index" not in data or not isinstance(data["active_index"], int):
             return _default_profiles()
         
-        profiles = [Profile.from_dict(p) for p in data["profiles"]]
+        raw_profiles = data["profiles"]
+        profiles = [Profile.from_dict(p) for p in raw_profiles]
         if not profiles:
             return _default_profiles()
         
         active_index = data["active_index"]
         # Clamp active_index to valid range
         active_index = max(0, min(active_index, len(profiles) - 1))
+        missing_ids = any(
+            not isinstance(item, dict) or not str(item.get("id") or "").strip()
+            for item in raw_profiles
+        )
+        if missing_ids:
+            save_profiles(profiles, active_index)
         return profiles, active_index
     except (OSError, json.JSONDecodeError, KeyError, ValueError, TypeError):
         return _default_profiles()
@@ -233,3 +287,20 @@ def set_difficulty(profiles, active_index, difficulty):
         difficulty = DEFAULT_DIFFICULTY
     if 0 <= active_index < len(profiles):
         profiles[active_index].difficulty = difficulty
+
+
+def record_password_progress(profile, stage, streak, best):
+    """Save non-secret practice progress on a profile."""
+    if profile is None:
+        return
+    profile.password_stage = _clamp_stage(stage)
+    profile.password_streak = _clamp_count(streak)
+    profile.password_best = max(_clamp_count(best), profile.password_streak)
+
+
+def clear_password_progress(profile):
+    if profile is None:
+        return
+    profile.password_stage = 0
+    profile.password_streak = 0
+    profile.password_best = 0

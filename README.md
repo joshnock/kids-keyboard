@@ -9,6 +9,7 @@
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
 - **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
+- **Password practice:** after a parent saves a practice password in Settings, the child can open Password on the home screen and type it. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
 Voice needs an xAI API key for new Grok clips. See [Add your Grok API key](#add-your-grok-api-key). Without one, Infant mode uses the espeak-ng robot voice. A toddler word still starts: a cached Grok clip plays when one exists, and otherwise espeak-ng, espeak, or macOS say speaks it.
@@ -209,6 +210,12 @@ The running app looks in the other order: keyring, then the environment, then `~
 
 The key is billed on the xAI team that created it. A spending limit, a rejected key, a rate limit, or a network failure pauses new downloads for about 8 minutes and says so once. Saving a key in Settings clears that pause immediately. A toddler word whose voice is not cached plays a saved clip in another voice from this session, or any cached voice. If nothing is cached, espeak-ng (or espeak, or macOS say) speaks it. The loading bar does not stay up: after a few seconds the word is shown either way.
 
+### Practice password
+
+Settings also has **Practice password** for the active profile. The field is masked. **Save password** stores it in the login keyring (schema `kids.typing.PracticePassword`, scoped by profile). **Delete password** removes it. The saved password is never written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep the password in a file, environment variable, or config.
+
+The home screen shows **Password** only for a profile that already has a saved practice password. Practice loads the password from the keyring, then forgets it when the child leaves. Matching is exact, including capital letters, digits, and symbols. The first rounds show the characters. After a few successes, fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Progress saved on the profile is only the stage and streaks.
+
 ## How the sound works
 
 Speech is requested from `https://api.x.ai/v1/tts` and saved as mp3 under:
@@ -260,6 +267,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_ring.py` | The donut that fills while the exit chord is held |
 | `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
 | `kids_profiles.py` | Profiles, themes, and the saved difficulty |
+| `kids_password.py` | Keyring storage and the password-practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
 
 Tests that do not take over the screen:
@@ -270,11 +278,13 @@ python3 test_kids_mix.py
 python3 test_kids_voice.py
 python3 test_kids_ring.py
 python3 test_kids_profiles.py
+python3 test_kids_password.py
 python3 test_hint_keyboard.py
 python3 test_arcade_voice.py
 python3 -m unittest test_kids_arcade
 python3 test_kids_window.py --toddler
 python3 test_kids_window.py --settings
+python3 test_kids_window.py --password
 python3 test_kids_window.py --focus
 python3 test_kids_window.py --arcade
 python3 test_kids_window.py --arcade-gallery

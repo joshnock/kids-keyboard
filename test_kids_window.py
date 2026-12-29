@@ -21,6 +21,10 @@ from gi.repository import Gdk, GLib, Gtk
 from kids_typing import KidsWindow, WATERMARK, word_picture_path
 from kids_logic import WORDS
 import kids_profiles
+import kids_password
+
+# Window tests must never read or write this laptop's real keyring.
+kids_password.use_memory_backend()
 
 
 class FakeSpeaker:
@@ -1956,11 +1960,197 @@ def main_hint_keyboard():
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
+
+def _password_keyval(character):
+    return Gdk.unicode_to_keyval(ord(character))
+
+
+def main_password():
+    """Parent sets a fake password; the child practices it. Mocked keyring only."""
+    import tempfile
+    import shutil
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-password-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    kids_password.use_memory_backend()
+    fake = kids_password.FAKE_PASSWORD
+    try:
+        GLib.set_prgname("kids-typing-password-test")
+        app = Gtk.Application(application_id="kids.typing.password.test")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.fullscreen = lambda: None
+                win._inhibit_shortcuts = lambda: None
+                win._inhibit_idle = lambda: None
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                if win.mode == "theme_picker":
+                    tap(win, Gdk.KEY_space, 65)
+                if win.mode != "home":
+                    raise RuntimeError(f"expected home, got {win.mode}")
+                if win.password_button_box.get_visible():
+                    raise RuntimeError("practice offered before a password was set")
+                win.show_settings()
+                if win.password_entry.get_text() != "":
+                    raise RuntimeError("settings filled in a password")
+                win.password_entry.set_text(fake)
+                win._save_practice_password()
+                if fake in win.password_note.get_text():
+                    raise RuntimeError("settings note leaked the password")
+                raw = ""
+                profile_path = kids_profiles.profiles_path()
+                if profile_path.exists():
+                    raw = profile_path.read_text(encoding="utf-8")
+                if fake in raw:
+                    raise RuntimeError("profiles.json stored the password")
+                win.show_home()
+                if not win.password_button_box.get_visible():
+                    raise RuntimeError("practice was not offered after save")
+                win.show_password_practice()
+                if win.mode != "password" or win.practice is None:
+                    raise RuntimeError("practice did not start")
+                glyphs = [glyph for glyph, _state in win.practice.slots()]
+                if "".join(glyphs) != fake:
+                    raise RuntimeError("follow stage hid characters")
+                if not win.practice.shift_needed():
+                    raise RuntimeError("first fake character should need Shift")
+                tap(win, _password_keyval(fake[0].lower()), 0)
+                if win.practice.pos != 0:
+                    raise RuntimeError("lowercase matched an uppercase password letter")
+                win.practice.restart_round()
+                win._render_password()
+                for character in fake:
+                    tap(win, _password_keyval(character), 0)
+                if not win.practice.finished or win.practice.failed_round:
+                    raise RuntimeError("exact password was not accepted")
+                win.show_home()
+                if win.practice is not None:
+                    raise RuntimeError("practice session stayed in memory")
+                if kids_password.backend().lookups < 1:
+                    raise RuntimeError("practice never loaded the keyring secret")
+                win._delete_practice_password()
+                win.show_home()
+                if win.password_button_box.get_visible():
+                    raise RuntimeError("practice stayed offered after delete")
+                failed["v"] = ""
+            except Exception as exc:
+                failed["v"] = str(exc)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-password"])
+        if failed["v"] is None:
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+        print("PASSWORD_OK", flush=True)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _capture_password_shot(stage, shot_name, app_id):
+    """Open one practice screen and snapshot it. One snapshot per window."""
+    import shutil
+
+    fake = kids_password.FAKE_PASSWORD
+    shot_dir = os.environ.get("KIDS_SHOT_DIR", "/tmp/kids-password-shots")
+    os.makedirs(shot_dir, exist_ok=True)
+    GLib.set_prgname("kids-typing-password-shots")
+    app = Gtk.Application(application_id=app_id)
+    failed = {"v": None}
+
+    def activate(_app):
+        try:
+            win = KidsWindow(app)
+            win.speaker = FakeSpeaker()
+            win.fullscreen = lambda: None
+            win._inhibit_shortcuts = lambda: None
+            win._inhibit_idle = lambda: None
+            win.is_active = lambda: True
+            win.is_window_active = True
+            win._letters_ready()
+            win.set_default_size(1280, 800)
+            win.present()
+            pump(0.4)
+            if win.mode == "theme_picker":
+                tap(win, Gdk.KEY_space, 65)
+                pump(0.2)
+            kids_password.store_password(win.active_profile.id, fake)
+            win.active_profile.password_stage = stage
+            win.show_password_practice()
+            if stage == kids_password.STAGE_LOGIN:
+                tap(win, _password_keyval(fake[0]), 0)
+            pump(0.4)
+            # Snapshot the practice page in a fresh window. After the main
+            # stack changes pages, WidgetPaintable on KidsWindow comes back empty.
+            page = win.stack.get_child_by_name("password")
+            win.stack.remove(page)
+            shot = Gtk.ApplicationWindow(application=_app, title="Kids Keyboard practice")
+            shot.add_css_class("kids")
+            shot.set_default_size(1280, 800)
+            shot.set_size_request(1280, 800)
+            page.set_hexpand(True)
+            page.set_vexpand(True)
+            page.set_halign(Gtk.Align.FILL)
+            page.set_valign(Gtk.Align.FILL)
+            shot.set_child(page)
+            shot.present()
+            pump(0.4)
+            shoot(shot, shot_name)
+            shutil.copy2(
+                f"/tmp/kids-typing-{shot_name}.png",
+                os.path.join(shot_dir, f"{shot_name}.png"),
+            )
+            shot.close()
+        except Exception as exc:
+            failed["v"] = str(exc)
+            traceback.print_exc()
+        app.quit()
+
+    app.connect("activate", activate)
+    app.run([app_id])
+    if failed["v"]:
+        raise RuntimeError(failed["v"])
+
+
+def main_password_screenshots():
+    """Capture practice screens with an obviously fake password."""
+    import tempfile
+    import shutil
+
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-password-shots-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    kids_password.use_memory_backend()
+    try:
+        _capture_password_shot(
+            kids_password.STAGE_FOLLOW,
+            "password-follow",
+            "kids.typing.password.shots.follow",
+        )
+        _capture_password_shot(
+            kids_password.STAGE_LOGIN,
+            "password-login",
+            "kids.typing.password.shots.login",
+        )
+        print("PASSWORD_SHOTS_OK", flush=True)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     if "--logic" in sys.argv:
         main_logic()
     elif "--settings" in sys.argv:
         main_settings()
+        # CI's settings step also covers parent password setup and practice.
+        subprocess.check_call([sys.executable, __file__, "--password"])
     elif "--loading" in sys.argv:
         main_loading()
     elif "--toddler" in sys.argv:
@@ -1989,5 +2179,9 @@ if __name__ == "__main__":
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:
         main_hint_keyboard()
+    elif "--password" in sys.argv:
+        main_password()
+    elif "--password-screenshots" in sys.argv:
+        main_password_screenshots()
     else:
         main()
