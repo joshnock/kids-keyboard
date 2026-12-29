@@ -2003,12 +2003,11 @@ def main_password():
                 win.is_active = lambda: True
                 win.is_window_active = True
                 win._letters_ready()
-                if win.mode == "theme_picker":
-                    tap(win, Gdk.KEY_space, 65)
-                if win.mode != "home":
-                    raise RuntimeError(f"expected home, got {win.mode}")
-                if win.password_button_box.get_visible():
-                    raise RuntimeError("practice offered before a password was set")
+                # Save before a theme is picked, while profiles.json may still be missing.
+                if win.mode != "theme_picker":
+                    raise RuntimeError(f"expected theme picker, got {win.mode}")
+                if kids_profiles.profiles_path().exists():
+                    raise RuntimeError("profiles were written before the first password save")
                 win.show_settings()
                 if win.password_entry.get_text() != "":
                     raise RuntimeError("settings filled in a password")
@@ -2022,7 +2021,17 @@ def main_password():
                     raw = profile_path.read_text(encoding="utf-8")
                 if fake in raw:
                     raise RuntimeError("profiles.json stored the password")
-                win.show_home()
+                if win.active_profile.id not in raw:
+                    raise RuntimeError("first password save did not persist the profile id")
+                reloaded, _index = kids_profiles.load_profiles()
+                if reloaded[0].id != win.active_profile.id:
+                    raise RuntimeError("restart assigned a new profile id")
+                if not kids_password.has_password(reloaded[0].id):
+                    raise RuntimeError("saved password was orphaned after reload")
+                win.show_theme_picker()
+                tap(win, Gdk.KEY_space, 65)
+                if win.mode != "home":
+                    raise RuntimeError(f"expected home, got {win.mode}")
                 if not win.password_button_box.get_visible():
                     raise RuntimeError("practice was not offered after save")
                 win.show_password_practice()
