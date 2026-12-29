@@ -156,17 +156,17 @@ window.kids {
 .profile-list {
   background-color: #ffffff;
   border-radius: 16px;
-  padding: 16px;
+  padding: 8px;
   min-width: 500px;
   max-width: 700px;
 }
 .profile-item {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
   color: #2c2416;
-  padding: 12px 16px;
+  padding: 6px 12px;
   border-radius: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .profile-item.active {
   background-color: #e5926a;
@@ -442,17 +442,17 @@ button.back label { color: #2c2416; }
 .password-slot.letter-key.wrong .toddler-letter { font-size: 36px; }
 
 .settings-title {
-  font-size: 64px;
+  font-size: 40px;
   font-weight: 800;
   color: #2c2416;
 }
 .settings-label {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 800;
   color: #8a7260;
 }
 .settings-note {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   color: #2c2416;
 }
@@ -2210,7 +2210,15 @@ class KidsWindow(Gtk.ApplicationWindow):
                 widget.stop()
 
     def _settings_page(self):
-        page = self._centered(18)
+        # The page itself scrolls. A centered column taller than the screen
+        # used to grow the window and hide the password controls.
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.add_css_class("settings-page")
+        page.set_halign(Gtk.Align.CENTER)
+        page.set_margin_top(52)
+        page.set_margin_bottom(64)
+        page.set_margin_start(24)
+        page.set_margin_end(24)
         title = Gtk.Label(label="Settings")
         title.add_css_class("settings-title")
         
@@ -2221,10 +2229,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.profiles_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.profiles_list.add_css_class("profile-list")
         
-        # Wrap profiles list in a scrolled window so it doesn't grow indefinitely
+        # Cap the profile list so several children do not push the secrets away.
+        # The outer settings scroll still reaches every control.
         profiles_scroll = Gtk.ScrolledWindow()
         profiles_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        profiles_scroll.set_max_content_height(300)
+        profiles_scroll.set_max_content_height(132)
         profiles_scroll.set_propagate_natural_height(True)
         profiles_scroll.set_child(self.profiles_list)
         
@@ -2245,7 +2254,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         # API key section
         label = Gtk.Label(label="xAI API key")
         label.add_css_class("settings-label")
-        label.set_margin_top(24)
+        label.set_margin_top(8)
         self.key_entry = Gtk.PasswordEntry()
         self.key_entry.set_show_peek_icon(True)
         self.key_entry.set_size_request(640, -1)
@@ -2262,7 +2271,7 @@ class KidsWindow(Gtk.ApplicationWindow):
 
         username_label = Gtk.Label(label="Practice username")
         username_label.add_css_class("settings-label")
-        username_label.set_margin_top(24)
+        username_label.set_margin_top(8)
         self.username_entry = Gtk.PasswordEntry()
         self.username_entry.set_show_peek_icon(True)
         self.username_entry.set_size_request(640, -1)
@@ -2284,7 +2293,7 @@ class KidsWindow(Gtk.ApplicationWindow):
 
         password_label = Gtk.Label(label="Practice password")
         password_label.add_css_class("settings-label")
-        password_label.set_margin_top(24)
+        password_label.set_margin_top(8)
         self.password_entry = Gtk.PasswordEntry()
         self.password_entry.set_show_peek_icon(True)
         self.password_entry.set_size_request(640, -1)
@@ -2298,11 +2307,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         save_password = Gtk.Button(label="Save password")
         save_password.add_css_class("settings-save")
         save_password.connect("clicked", self._save_practice_password)
-        delete_password = Gtk.Button(label="Delete password")
-        delete_password.add_css_class("profile-button")
-        delete_password.connect("clicked", self._delete_practice_password)
+        self.delete_password = Gtk.Button(label="Delete password")
+        self.delete_password.add_css_class("profile-button")
+        self.delete_password.connect("clicked", self._delete_practice_password)
         password_buttons.append(save_password)
-        password_buttons.append(delete_password)
+        password_buttons.append(self.delete_password)
         
         page.append(title)
         page.append(profiles_label)
@@ -2320,7 +2329,12 @@ class KidsWindow(Gtk.ApplicationWindow):
         page.append(self.password_entry)
         page.append(self.password_note)
         page.append(password_buttons)
-        return page
+        self.settings_scroll = Gtk.ScrolledWindow()
+        self.settings_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.settings_scroll.set_hexpand(True)
+        self.settings_scroll.set_vexpand(True)
+        self.settings_scroll.set_child(page)
+        return self.settings_scroll
 
     def _password_page(self):
         page = self._centered(10)
@@ -2697,6 +2711,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._load_password_form()
         self._populate_profiles_list()
         self.stack.set_visible_child_name("settings")
+        adjustment = self.settings_scroll.get_vadjustment()
+        if adjustment is not None:
+            adjustment.set_value(adjustment.get_lower())
         self.key_entry.grab_focus()
 
     def _populate_profiles_list(self):
