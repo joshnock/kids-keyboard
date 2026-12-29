@@ -2095,6 +2095,45 @@ def main_password():
                 win._switch_profile(0)
                 if not win.password_button_box.get_visible():
                     raise RuntimeError("original profile lost its practice password")
+                win.show_settings()
+                if win.username_entry.get_text() != "":
+                    raise RuntimeError("settings filled in a username")
+                win.active_profile.password_stage = kids_password.STAGE_LOGIN
+                win.active_profile.username_stage = kids_password.STAGE_LOGIN
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                win.username_entry.set_text(kids_password.FAKE_USERNAME)
+                win._save_practice_username()
+                if kids_password.FAKE_USERNAME in win.username_note.get_text():
+                    raise RuntimeError("settings note leaked the username")
+                raw = kids_profiles.profiles_path().read_text(encoding="utf-8")
+                if kids_password.FAKE_USERNAME in raw:
+                    raise RuntimeError("profiles.json stored the username")
+                if win.active_profile.username_stage != kids_password.STAGE_FOLLOW:
+                    raise RuntimeError("a new username did not start at the follow stage")
+                if win.active_profile.password_stage != kids_password.STAGE_LOGIN:
+                    raise RuntimeError("saving a username reset the password stage")
+                win.show_password_practice()
+                if win.practice.prompt() != "Type your student ID":
+                    raise RuntimeError(win.practice.prompt())
+                glyphs = [glyph for glyph, _state in win.practice.slots()]
+                if "".join(glyphs) != kids_password.FAKE_USERNAME:
+                    raise RuntimeError("username follow stage hid characters")
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
+                if win.practice.step != "password" or win.practice.prompt() != "Type your password":
+                    raise RuntimeError("practice did not continue to the password")
+                win.show_home()
+                win.show_settings()
+                win.username_entry.set_text("000222")
+                win._save_practice_username()
+                if win.active_profile.username_stage != kids_password.STAGE_FOLLOW:
+                    raise RuntimeError("replacing a username kept the old username stage")
+                if win.active_profile.password_stage != kids_password.STAGE_LOGIN:
+                    raise RuntimeError("replacing a username reset the password stage")
+                win._delete_practice_username()
+                win.show_home()
+                if not win.password_button_box.get_visible():
+                    raise RuntimeError("deleting the username hid password practice")
                 win._delete_practice_password()
                 win.show_home()
                 if win.password_button_box.get_visible():
@@ -2143,10 +2182,14 @@ def _capture_password_shot(stage, shot_name, app_id):
             if win.mode == "theme_picker":
                 tap(win, Gdk.KEY_space, 65)
                 pump(0.2)
+            kids_password.store_username(win.active_profile.id, kids_password.FAKE_USERNAME)
             kids_password.store_password(win.active_profile.id, fake)
+            win.active_profile.username_stage = kids_password.STAGE_FOLLOW
             win.active_profile.password_stage = stage
             win.show_password_practice()
-            if stage == kids_password.STAGE_LOGIN:
+            if shot_name == "password-login":
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
                 tap(win, _password_keyval(fake[0]), 0)
             pump(0.4)
             # Snapshot the practice page in a fresh window. After the main

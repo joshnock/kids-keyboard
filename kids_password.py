@@ -1,21 +1,25 @@
-"""Practice-password storage and the typing lesson that uses it.
+"""Practice login storage and the typing lesson that uses it.
 
-The password lives only in the OS keyring, under schema
-kids.typing.PracticePassword, scoped by child profile id. It is never
-written to profiles.json, config, logs, or the environment. Practice
-loads it from the keyring, then drops it from memory when practice ends.
+The student ID and the password each live only in the OS keyring, under
+their own schema, scoped by child profile id. Neither is written to
+profiles.json, config, logs, or the environment. Practice loads them
+from the keyring, then drops them from memory when practice ends.
 """
 
 from __future__ import annotations
 
 SCHEMA_NAME = "kids.typing.PracticePassword"
+USERNAME_SCHEMA_NAME = "kids.typing.PracticeUsername"
 APPLICATION = "kids-typing"
+KIND_PASSWORD = "password"
+KIND_USERNAME = "username"
 STAGE_FOLLOW = 0
 STAGE_HINTS = 1
 STAGE_LOGIN = 2
 STAGE_MAX = STAGE_LOGIN
 SUCCESSES_TO_ADVANCE = 2
 FAKE_PASSWORD = "Fake-Pass1!"
+FAKE_USERNAME = "000111"
 
 # US keyboard characters that need Shift.
 _SHIFT_CHARS = set('ABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*()_+{}|:"<>?')
@@ -24,7 +28,7 @@ _backend = None
 
 
 class KeyringUnavailable(Exception):
-    """The OS keyring cannot store or read the practice password."""
+    """The OS keyring cannot store or read a practice login secret."""
 
 
 class MemoryKeyring:
@@ -42,40 +46,68 @@ class MemoryKeyring:
         if not self.available or self.locked:
             raise KeyringUnavailable("The keyring is locked or unavailable.")
 
-    def has_password(self, profile_id):
+    def _key(self, kind, profile_id):
+        return (kind, profile_id)
+
+    def has_secret(self, kind, profile_id):
         self._guard()
         self.searches += 1
-        return bool(profile_id) and profile_id in self._secrets
+        return bool(profile_id) and self._key(kind, profile_id) in self._secrets
 
-    def load_password(self, profile_id):
+    def load_secret(self, kind, profile_id):
         self._guard()
         self.lookups += 1
-        return self._secrets.get(profile_id, "")
+        return self._secrets.get(self._key(kind, profile_id), "")
 
-    def store_password(self, profile_id, password):
+    def store_secret(self, kind, profile_id, secret):
         self._guard()
         self.stores += 1
         if not profile_id:
             raise KeyringUnavailable("The keyring is locked or unavailable.")
-        self._secrets[profile_id] = password
+        self._secrets[self._key(kind, profile_id)] = secret
 
-    def clear_password(self, profile_id):
+    def clear_secret(self, kind, profile_id):
         self._guard()
         if profile_id:
-            self._secrets.pop(profile_id, None)
+            self._secrets.pop(self._key(kind, profile_id), None)
+
+    def has_password(self, profile_id):
+        return self.has_secret(KIND_PASSWORD, profile_id)
+
+    def load_password(self, profile_id):
+        return self.load_secret(KIND_PASSWORD, profile_id)
+
+    def store_password(self, profile_id, password):
+        self.store_secret(KIND_PASSWORD, profile_id, password)
+
+    def clear_password(self, profile_id):
+        self.clear_secret(KIND_PASSWORD, profile_id)
+
+    def has_username(self, profile_id):
+        return self.has_secret(KIND_USERNAME, profile_id)
+
+    def load_username(self, profile_id):
+        return self.load_secret(KIND_USERNAME, profile_id)
+
+    def store_username(self, profile_id, username):
+        self.store_secret(KIND_USERNAME, profile_id, username)
+
+    def clear_username(self, profile_id):
+        self.clear_secret(KIND_USERNAME, profile_id)
 
 
 class SecretKeyring:
     """Login keyring via libsecret. Failures never fall back to a file."""
 
-    def _schema(self):
+    def _schema(self, kind=KIND_PASSWORD):
         import gi
 
         gi.require_version("Secret", "1")
         from gi.repository import Secret
 
+        name = USERNAME_SCHEMA_NAME if kind == KIND_USERNAME else SCHEMA_NAME
         return Secret.Schema.new(
-            SCHEMA_NAME,
+            name,
             Secret.SchemaFlags.NONE,
             {
                 "application": Secret.SchemaAttributeType.STRING,
@@ -94,14 +126,14 @@ class SecretKeyring:
 
         return Secret
 
-    def has_password(self, profile_id):
-        """True when a secret exists. Does not load the password."""
+    def has_secret(self, kind, profile_id):
+        """True when a secret exists. Does not load the secret."""
         if not profile_id:
             return False
         try:
             Secret = self._secret()
             items = Secret.password_search_sync(
-                self._schema(),
+                self._schema(kind),
                 self._attributes(profile_id),
                 Secret.SearchFlags.NONE,
                 None,
@@ -110,13 +142,13 @@ class SecretKeyring:
             raise KeyringUnavailable("The keyring is locked or unavailable.") from None
         return bool(items)
 
-    def load_password(self, profile_id):
+    def load_secret(self, kind, profile_id):
         if not profile_id:
             return ""
         try:
             Secret = self._secret()
             value = Secret.password_lookup_sync(
-                self._schema(),
+                self._schema(kind),
                 self._attributes(profile_id),
                 None,
             )
@@ -124,36 +156,65 @@ class SecretKeyring:
             raise KeyringUnavailable("The keyring is locked or unavailable.") from None
         return value or ""
 
-    def store_password(self, profile_id, password):
-        if not profile_id or password is None or password == "":
-            raise KeyringUnavailable("The keyring did not store the password.")
+    def store_secret(self, kind, profile_id, secret):
+        if not profile_id or secret is None or secret == "":
+            raise KeyringUnavailable("The keyring did not store the secret.")
+        label = (
+            "Kids Keyboard practice username"
+            if kind == KIND_USERNAME
+            else "Kids Keyboard practice password"
+        )
         try:
             Secret = self._secret()
             saved = Secret.password_store_sync(
-                self._schema(),
+                self._schema(kind),
                 self._attributes(profile_id),
                 Secret.COLLECTION_DEFAULT,
-                "Kids Keyboard practice password",
-                password,
+                label,
+                secret,
                 None,
             )
         except Exception:
             raise KeyringUnavailable("The keyring is locked or unavailable.") from None
         if not saved:
-            raise KeyringUnavailable("The keyring did not store the password.")
+            raise KeyringUnavailable("The keyring did not store the secret.")
 
-    def clear_password(self, profile_id):
+    def clear_secret(self, kind, profile_id):
         if not profile_id:
             return
         try:
             Secret = self._secret()
             Secret.password_clear_sync(
-                self._schema(),
+                self._schema(kind),
                 self._attributes(profile_id),
                 None,
             )
         except Exception:
             raise KeyringUnavailable("The keyring is locked or unavailable.") from None
+
+    def has_password(self, profile_id):
+        return self.has_secret(KIND_PASSWORD, profile_id)
+
+    def load_password(self, profile_id):
+        return self.load_secret(KIND_PASSWORD, profile_id)
+
+    def store_password(self, profile_id, password):
+        self.store_secret(KIND_PASSWORD, profile_id, password)
+
+    def clear_password(self, profile_id):
+        self.clear_secret(KIND_PASSWORD, profile_id)
+
+    def has_username(self, profile_id):
+        return self.has_secret(KIND_USERNAME, profile_id)
+
+    def load_username(self, profile_id):
+        return self.load_secret(KIND_USERNAME, profile_id)
+
+    def store_username(self, profile_id, username):
+        self.store_secret(KIND_USERNAME, profile_id, username)
+
+    def clear_username(self, profile_id):
+        self.clear_secret(KIND_USERNAME, profile_id)
 
 
 def use_memory_backend(backend=None):
@@ -184,8 +245,25 @@ def has_password(profile_id):
         return False
 
 
+def has_username(profile_id):
+    """Existence check that does not load the student ID."""
+    try:
+        return bool(backend().has_username(profile_id))
+    except KeyringUnavailable:
+        return False
+
+
+def has_login(profile_id):
+    """True when this profile has a saved username, password, or both."""
+    return has_username(profile_id) or has_password(profile_id)
+
+
 def load_password(profile_id):
     return backend().load_password(profile_id)
+
+
+def load_username(profile_id):
+    return backend().load_username(profile_id)
 
 
 def store_password(profile_id, password):
@@ -194,8 +272,24 @@ def store_password(profile_id, password):
     backend().store_password(profile_id, password)
 
 
+def store_username(profile_id, username):
+    if username is None or username == "":
+        raise ValueError("empty username")
+    backend().store_username(profile_id, username)
+
+
 def clear_password(profile_id):
     backend().clear_password(profile_id)
+
+
+def clear_username(profile_id):
+    backend().clear_username(profile_id)
+
+
+def clear_login(profile_id):
+    """Remove both login secrets for a profile."""
+    clear_username(profile_id)
+    clear_password(profile_id)
 
 
 def needs_shift(character):
@@ -392,13 +486,147 @@ class PracticeSession:
             advanced = True
         return {"ok": True, "done": True, "speech": speech, "advanced": advanced}
 
-    def progress(self):
+    def progress(self, prefix="password"):
         """Non-secret progress safe to store on the profile."""
         return {
-            "password_stage": self.stage,
-            "password_streak": self.streak,
-            "password_best": self.best_streak,
+            f"{prefix}_stage": self.stage,
+            f"{prefix}_streak": self.streak,
+            f"{prefix}_best": self.best_streak,
         }
+
+
+class LoginPractice:
+    """Username first, then password, like a real login.
+
+    Each saved secret keeps its own stage and streak. A missing secret is
+    skipped, so practice can be username-only or password-only.
+    """
+
+    def __init__(
+        self,
+        username="",
+        password="",
+        username_stage=STAGE_FOLLOW,
+        username_streak=0,
+        password_stage=STAGE_FOLLOW,
+        password_streak=0,
+    ):
+        if not username and not password:
+            raise ValueError("practice needs a username or a password")
+        self.username_session = (
+            PracticeSession(username, stage=username_stage, streak=username_streak)
+            if username
+            else None
+        )
+        self.password_session = (
+            PracticeSession(password, stage=password_stage, streak=password_streak)
+            if password
+            else None
+        )
+        self.step = "username" if self.username_session else "password"
+        self.username_clean = True
+        self.password_clean = True
+
+    @property
+    def current(self):
+        if self.step == "username":
+            return self.username_session
+        return self.password_session
+
+    @property
+    def password_loaded(self):
+        loaded = False
+        if self.username_session is not None and self.username_session.password_loaded:
+            loaded = True
+        if self.password_session is not None and self.password_session.password_loaded:
+            loaded = True
+        return loaded
+
+    @property
+    def stage(self):
+        return self.current.stage
+
+    @property
+    def pos(self):
+        return self.current.pos
+
+    @property
+    def finished(self):
+        return self.current.finished and not self._more_after_current()
+
+    @property
+    def failed_round(self):
+        return self.current.failed_round
+
+    def _more_after_current(self):
+        return self.step == "username" and self.password_session is not None
+
+    def prompt(self):
+        if self.step == "username":
+            return "Type your student ID"
+        return "Type your password"
+
+    def slots(self):
+        return self.current.slots()
+
+    def shift_needed(self):
+        return self.current.shift_needed()
+
+    def drop(self):
+        if self.username_session is not None:
+            self.username_session.drop()
+        if self.password_session is not None:
+            self.password_session.drop()
+        self.step = "username" if self.username_session else "password"
+
+    def type_char(self, character):
+        result = self.current.type_char(character)
+        return self._after_field(result)
+
+    def backspace(self):
+        return self.current.backspace()
+
+    def submit_login(self):
+        result = self.current.submit_login()
+        return self._after_field(result)
+
+    def restart_round(self):
+        if self.username_session is not None:
+            self.username_session.restart_round()
+        if self.password_session is not None:
+            self.password_session.restart_round()
+        self.step = "username" if self.username_session else "password"
+        self.username_clean = True
+        self.password_clean = True
+
+    def _after_field(self, result):
+        if result is None or not result.get("done"):
+            return result
+        clean = bool(result.get("ok")) and not self.current.failed_round
+        if self.step == "username":
+            self.username_clean = clean
+            if self.password_session is not None:
+                self.step = "password"
+                self.password_session.restart_round()
+                moved = dict(result)
+                moved["done"] = False
+                moved["next"] = "password"
+                return moved
+        else:
+            self.password_clean = clean
+        finished = dict(result)
+        finished["done"] = True
+        finished["ok"] = self.username_clean and self.password_clean
+        return finished
+
+    def progress(self):
+        """Non-secret progress for whichever secrets this run practiced."""
+        saved = {}
+        if self.username_session is not None:
+            saved.update(self.username_session.progress("username"))
+        if self.password_session is not None:
+            saved.update(self.password_session.progress("password"))
+        return saved
 
 
 def password_char_from_keyval(keyval, unicode_value):

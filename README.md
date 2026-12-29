@@ -9,7 +9,7 @@
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
 - **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
-- **Password practice:** after a parent saves a practice password in Settings, the child can open Password on the home screen and type it. Early rounds show the characters; later rounds hide them, then use dots like a login.
+- **Login practice:** after a parent saves a student ID, a password, or both in Settings, the child can open Login on the home screen. Practice types the username first, then the password. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
 Voice needs an xAI API key for new Grok clips. See [Add your Grok API key](#add-your-grok-api-key). Without one, Infant mode uses the espeak-ng robot voice. A toddler word still starts: a cached Grok clip plays when one exists, and otherwise espeak-ng, espeak, or macOS say speaks it.
@@ -209,11 +209,11 @@ The running app looks in the other order: keyring, then the environment, then `~
 
 The key is billed on the xAI team that created it. A spending limit, a rejected key, a rate limit, or a network failure pauses new downloads for about 8 minutes and says so once. Saving a key in Settings clears that pause immediately. A toddler word whose voice is not cached plays a saved clip in another voice from this session, or any cached voice. If nothing is cached, espeak-ng (or espeak, or macOS say) speaks it. The loading bar does not stay up: after a few seconds the word is shown either way.
 
-### Practice password
+### Practice login
 
-Settings also has **Practice password** for the active profile. The field is masked. **Save password** stores it in the login keyring (schema `kids.typing.PracticePassword`, scoped by profile). **Delete password** removes it. The saved password is never written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep the password in a file, environment variable, or config.
+Settings has **Practice username** and **Practice password** for the active profile. The username is the student ID. Both fields are masked. **Save username** stores the student ID in the login keyring (schema `kids.typing.PracticeUsername`, scoped by profile). **Save password** stores the password under its own entry (schema `kids.typing.PracticePassword`). **Delete username** and **Delete password** remove only that secret. Neither secret is written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep either secret in a file, environment variable, or config. A password saved before username practice still works.
 
-The home screen shows **Password** only for a profile that already has a saved practice password. Practice loads the password from the keyring, then forgets it when the child leaves. Matching is exact, including capital letters, digits, and symbols. The first rounds show the characters. After a few successes, fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Progress saved on the profile is only the stage and streaks.
+The home screen shows **Login** only for a profile that already has a saved username, a saved password, or both. Practice loads those secrets from the keyring, then forgets them when the child leaves. If both are saved, the child types the student ID and then the password. If only one is saved, practice asks for that one. The screen says **Type your student ID** or **Type your password**. Matching is exact, including capital letters, digits, and symbols. Each secret has its own stage: the first rounds show the characters, then fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Replacing the username resets only the username stage. Replacing the password resets only the password stage. Progress saved on the profile is only those stages and streaks. Deleting a profile removes both secrets.
 
 ## How the sound works
 
@@ -266,7 +266,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_ring.py` | The donut that fills while the exit chord is held |
 | `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
 | `kids_profiles.py` | Profiles, themes, and the saved difficulty |
-| `kids_password.py` | Keyring storage and the password-practice lesson |
+| `kids_password.py` | Keyring storage and the username and password practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
 
 Tests that do not take over the screen:

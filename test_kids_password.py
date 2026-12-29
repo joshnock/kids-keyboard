@@ -16,6 +16,8 @@ import kids_password
 import kids_profiles
 from kids_password import (
     FAKE_PASSWORD,
+    FAKE_USERNAME,
+    LoginPractice,
     STAGE_FOLLOW,
     STAGE_HINTS,
     STAGE_LOGIN,
@@ -23,7 +25,11 @@ from kids_password import (
     MemoryKeyring,
     PracticeSession,
     has_password,
+    has_username,
     load_password,
+    load_username,
+    store_username,
+    clear_username,
     needs_shift,
     spoken_feedback,
     store_password,
@@ -120,8 +126,41 @@ class PasswordStorageTests(unittest.TestCase):
         self.assertNotIn("open(", source)
         self.assertNotIn("Path(", source)
         self.assertIn("PracticePassword", source)
+        self.assertIn("PracticeUsername", source)
         self.assertNotIn("XAI_API_KEY", source)
         self.assertNotIn("os.environ", source)
+
+    def test_username_is_stored_separately_from_the_password(self):
+        store_username(self.profile.id, FAKE_USERNAME)
+        store_password(self.profile.id, FAKE_PASSWORD)
+        self.assertTrue(has_username(self.profile.id))
+        self.assertTrue(has_password(self.profile.id))
+        self.assertEqual(load_username(self.profile.id), FAKE_USERNAME)
+        self.assertEqual(load_password(self.profile.id), FAKE_PASSWORD)
+        clear_username(self.profile.id)
+        self.assertFalse(has_username(self.profile.id))
+        self.assertTrue(has_password(self.profile.id))
+        self.assertEqual(load_password(self.profile.id), FAKE_PASSWORD)
+
+    def test_username_is_not_written_to_profiles_json(self):
+        store_username(self.profile.id, FAKE_USERNAME)
+        kids_profiles.record_username_progress(self.profile, 1, 2, 2)
+        kids_profiles.save_profiles([self.profile], 0)
+        raw = Path(kids_profiles.profiles_path()).read_text(encoding="utf-8")
+        self.assertNotIn(FAKE_USERNAME, raw)
+        data = json.loads(raw)
+        self.assertEqual(data["profiles"][0]["username_stage"], 1)
+        self.assertNotIn("username", data["profiles"][0])
+        self.assertNotIn("password", data["profiles"][0])
+
+    def test_locked_keyring_does_not_store_the_username(self):
+        self.ring.locked = True
+        with self.assertRaises(KeyringUnavailable) as raised:
+            store_username(self.profile.id, FAKE_USERNAME)
+        self.assertNotIn(FAKE_USERNAME, str(raised.exception))
+        self.assertFalse(has_username(self.profile.id))
+        raw = Path(kids_profiles.profiles_path()).read_text(encoding="utf-8")
+        self.assertNotIn(FAKE_USERNAME, raw)
 
 
 class PracticeProgressTests(unittest.TestCase):
@@ -220,6 +259,53 @@ class PracticeProgressTests(unittest.TestCase):
         session.drop()
         self.assertIsNone(session._password)
         self.assertEqual(session.slots(), [])
+
+    def test_login_practice_asks_for_username_then_password(self):
+        practice = LoginPractice(
+            username=FAKE_USERNAME,
+            password=FAKE_PASSWORD,
+            username_stage=STAGE_FOLLOW,
+            password_stage=STAGE_LOGIN,
+        )
+        self.assertEqual(practice.prompt(), "Type your student ID")
+        self.assertEqual("".join(glyph for glyph, _state in practice.slots()), FAKE_USERNAME)
+        for character in FAKE_USERNAME:
+            result = practice.type_char(character)
+        self.assertEqual(practice.step, "password")
+        self.assertFalse(practice.finished)
+        self.assertEqual(practice.prompt(), "Type your password")
+        self.assertEqual([glyph for glyph, _state in practice.slots()], ["•"] * len(FAKE_PASSWORD))
+        practice.drop()
+        self.assertFalse(practice.password_loaded)
+
+    def test_username_and_password_progress_stay_separate(self):
+        practice = LoginPractice(
+            username="12",
+            password="Aa",
+            username_stage=STAGE_FOLLOW,
+            password_stage=STAGE_LOGIN,
+        )
+        practice.type_char("1")
+        practice.type_char("2")
+        self.assertEqual(practice.username_session.stage, STAGE_FOLLOW)
+        self.assertEqual(practice.password_session.stage, STAGE_LOGIN)
+        progress = practice.progress()
+        self.assertEqual(progress["username_stage"], STAGE_FOLLOW)
+        self.assertEqual(progress["password_stage"], STAGE_LOGIN)
+        self.assertNotIn(FAKE_USERNAME, json.dumps(progress))
+        practice.drop()
+
+    def test_one_saved_secret_practices_only_that_secret(self):
+        username_only = LoginPractice(username=FAKE_USERNAME)
+        self.assertEqual(username_only.prompt(), "Type your student ID")
+        for character in FAKE_USERNAME:
+            result = username_only.type_char(character)
+        self.assertTrue(result["done"])
+        self.assertTrue(username_only.finished)
+        username_only.drop()
+        password_only = LoginPractice(password=FAKE_PASSWORD)
+        self.assertEqual(password_only.prompt(), "Type your password")
+        password_only.drop()
 
 
 class LeakGuardTests(unittest.TestCase):

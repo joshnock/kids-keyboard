@@ -33,6 +33,9 @@ class Profile:
         password_stage=0,
         password_streak=0,
         password_best=0,
+        username_stage=0,
+        username_streak=0,
+        username_best=0,
     ):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
@@ -46,6 +49,9 @@ class Profile:
         self.password_stage = _clamp_stage(password_stage)
         self.password_streak = _clamp_count(password_streak)
         self.password_best = _clamp_count(password_best)
+        self.username_stage = _clamp_stage(username_stage)
+        self.username_streak = _clamp_count(username_streak)
+        self.username_best = _clamp_count(username_best)
     
     def to_dict(self):
         return {
@@ -58,6 +64,9 @@ class Profile:
             "password_stage": self.password_stage,
             "password_streak": self.password_streak,
             "password_best": self.password_best,
+            "username_stage": self.username_stage,
+            "username_streak": self.username_streak,
+            "username_best": self.username_best,
         }
     
     @classmethod
@@ -83,6 +92,9 @@ class Profile:
             password_stage=data.get("password_stage", 0),
             password_streak=data.get("password_streak", 0),
             password_best=data.get("password_best", 0),
+            username_stage=data.get("username_stage", 0),
+            username_streak=data.get("username_streak", 0),
+            username_best=data.get("username_best", 0),
         )
 
 
@@ -304,3 +316,20 @@ def clear_password_progress(profile):
     profile.password_stage = 0
     profile.password_streak = 0
     profile.password_best = 0
+
+
+def record_username_progress(profile, stage, streak, best):
+    """Save non-secret username practice progress on a profile."""
+    if profile is None:
+        return
+    profile.username_stage = _clamp_stage(stage)
+    profile.username_streak = _clamp_count(streak)
+    profile.username_best = max(_clamp_count(best), profile.username_streak)
+
+
+def clear_username_progress(profile):
+    if profile is None:
+        return
+    profile.username_stage = 0
+    profile.username_streak = 0
+    profile.username_best = 0
