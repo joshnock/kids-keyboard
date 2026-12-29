@@ -2033,6 +2033,31 @@ def main_password():
                     raise RuntimeError("practice session stayed in memory")
                 if kids_password.backend().lookups < 1:
                     raise RuntimeError("practice never loaded the keyring secret")
+                win.active_profile.password_stage = kids_password.STAGE_LOGIN
+                win.active_profile.password_streak = 2
+                win.active_profile.password_best = 2
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                win.show_settings()
+                win.password_entry.set_text("Other-Pass2!")
+                win._save_practice_password()
+                if win.active_profile.password_stage != kids_password.STAGE_FOLLOW:
+                    raise RuntimeError("replacing a password kept the old practice stage")
+                if win.active_profile.password_streak or win.active_profile.password_best:
+                    raise RuntimeError("replacing a password kept the old practice streak")
+                win.show_password_practice()
+                glyphs = [glyph for glyph, _state in win.practice.slots()]
+                if "".join(glyphs) != "Other-Pass2!":
+                    raise RuntimeError("replacement did not restart at the follow stage")
+                win.show_home()
+                win.show_settings()
+                win._create_profile("Sibling")
+                if win.password_button_box.get_visible():
+                    raise RuntimeError("new profile still offered the previous password")
+                if "saved for this profile" in win.password_note.get_text():
+                    raise RuntimeError("new profile still showed the previous password note")
+                win._switch_profile(0)
+                if not win.password_button_box.get_visible():
+                    raise RuntimeError("original profile lost its practice password")
                 win._delete_practice_password()
                 win.show_home()
                 if win.password_button_box.get_visible():

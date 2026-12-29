@@ -2736,11 +2736,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         def do_create(*_):
             name = entry.get_text().strip()
             if name:
-                new_index = kids_profiles.create_profile(self.profiles, name)
-                self.active_profile_index = new_index
-                self.active_profile = kids_profiles.get_active_profile(self.profiles, new_index)
-                kids_profiles.save_profiles(self.profiles, self.active_profile_index)
-                self._populate_profiles_list()
+                self._create_profile(name)
             dialog.close()
         
         create_btn.connect("clicked", do_create)
@@ -2755,6 +2751,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         box.append(buttons)
         dialog.set_child(box)
         dialog.present()
+
+    def _create_profile(self, name):
+        """Create a profile and refresh password state for the new active profile."""
+        new_index = kids_profiles.create_profile(self.profiles, name)
+        self.active_profile_index = new_index
+        self.active_profile = kids_profiles.get_active_profile(self.profiles, new_index)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._populate_profiles_list()
+        self._load_password_form()
+        self._refresh_practice_offer()
 
     def _rename_profile_dialog(self, index):
         """Rename a profile."""
@@ -2885,6 +2891,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         profile_id = getattr(self.active_profile, "id", "")
         try:
+            replacing = kids_password.backend().has_password(profile_id)
             kids_password.store_password(profile_id, password)
         except (kids_password.KeyringUnavailable, ValueError):
             self.password_note.set_text(
@@ -2895,6 +2902,9 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         self.password_entry.set_text("")
         password = None
+        if replacing:
+            kids_profiles.clear_password_progress(self.active_profile)
+            kids_profiles.save_profiles(self.profiles, self.active_profile_index)
         self.password_note.set_text("Practice password saved in the keyring on this computer.")
         self.password_note.set_visible(True)
         self._refresh_practice_offer()
