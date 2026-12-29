@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kids Keyboard: infant key smash, and toddler spelling.
 
-The window stays open until Shift, Ctrl, Command, Space, and Return are
+The window stays open until Shift, Ctrl, Command, and Return are
 pressed in that order and held together for two seconds. A ring in the
 corner fills clockwise during those two seconds. Letting go once that
 chord is held opens settings instead.
@@ -51,6 +51,7 @@ except (ValueError, ImportError):
 import kids_voice
 import kids_profiles
 import kids_arcade
+import kids_password
 from kids_mix import Speaker, pcm_from_media
 from kids_ring import paint_hold_ring
 
@@ -247,6 +248,7 @@ button.mode:focus {
 .mode-key.infant-mode { background-color: #e5926a; }
 .mode-key.toddler-mode { background-color: #7eb6ea; }
 .mode-key.arcade-mode { background-color: #9b87f5; }
+.mode-key.password-mode { background-color: #5bb89a; }
 .mode-face {
   border-radius: 36px 36px 28px 28px;
   margin-bottom: 16px;
@@ -255,6 +257,42 @@ button.mode:focus {
 .mode-key.infant-mode .mode-face { background-color: #ffd8c2; }
 .mode-key.toddler-mode .mode-face { background-color: #d7ebff; }
 .mode-key.arcade-mode .mode-face { background-color: #e9e3ff; }
+.mode-key.password-mode .mode-face { background-color: #d8f3ea; }
+.home-modes.compact .mode-key {
+  min-width: 220px;
+  min-height: 180px;
+}
+.home-modes.compact .mode-face { padding: 24px 16px 14px; }
+.home-modes.compact .mode-title { font-size: 34px; }
+.home-modes.compact .mode-sub { font-size: 16px; }
+.password-prompt {
+  font-size: 32px;
+  font-weight: 800;
+  color: #8a7260;
+  min-height: 48px;
+}
+.password-shift {
+  font-size: 28px;
+  font-weight: 800;
+  color: #c2410c;
+  min-height: 40px;
+}
+.letter-key.wrong { background-color: #a33b32; }
+.letter-key.wrong .key-face { background-color: #d7263d; }
+.letter-key.wrong .toddler-letter { color: #fff6ea; }
+.letter-key.blank .toddler-letter { color: transparent; }
+.password-slot.letter-key {
+  min-width: 72px;
+  min-height: 92px;
+  border-radius: 22px;
+}
+.password-slot .key-face {
+  min-width: 72px;
+  min-height: 74px;
+  border-radius: 22px 22px 16px 16px;
+  margin-bottom: 10px;
+}
+.password-slot .toddler-letter { font-size: 36px; }
 button.mode label { color: #2c2416; }
 button.mode .mode-sub { color: #8a7260; }
 .mode-title { font-size: 52px; font-weight: 800; }
@@ -397,6 +435,11 @@ button.back label { color: #2c2416; }
 .letter-key.done .toddler-letter { color: #fff6ea; }
 .letter-key.todo .toddler-letter { color: #c4b2a4; }
 .letter-key.disabled .toddler-letter { color: #b7a394; font-size: 84px; }
+.password-slot .toddler-letter,
+.password-slot.letter-key.current .toddler-letter,
+.password-slot.letter-key.done .toddler-letter,
+.password-slot.letter-key.todo .toddler-letter,
+.password-slot.letter-key.wrong .toddler-letter { font-size: 36px; }
 
 .settings-title {
   font-size: 64px;
@@ -521,8 +564,6 @@ def chord_name(keyval):
         return "ctrl"
     if keyval in COMMAND_KEYS:
         return "command"
-    if keyval == Gdk.KEY_space:
-        return "space"
     if keyval in RETURN_KEYS:
         return "return"
     return None
@@ -539,6 +580,13 @@ def typed_char(keyval):
     if Gdk.KEY_KP_0 <= keyval <= Gdk.KEY_KP_9:
         return chr(Gdk.KEY_0 + (keyval - Gdk.KEY_KP_0))
     return None
+
+
+def password_typed_char(keyval):
+    """One password character, keeping case, digits, and symbols."""
+    return kids_password.password_char_from_keyval(
+        keyval, Gdk.keyval_to_unicode(keyval)
+    )
 
 
 def word_picture_path(word, theme="simple"):
@@ -1539,6 +1587,8 @@ class KidsWindow(Gtk.ApplicationWindow):
 
         self.mode = "loading"
         self.lesson = None
+        self.practice = None
+        self.practice_available = False
         self.chord = ExitChord()
         self.speaker = Speaker(on_letters_ready=self._letters_ready)
         self.down_names = {}
@@ -1594,6 +1644,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._arcade_page(), "arcade")
         self.stack.add_named(self._letter_invaders_page(), "letter_invaders")
         self.stack.add_named(self._whack_page(), "whack_a_mole")
+        self.stack.add_named(self._password_page(), "password")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
 
@@ -1639,6 +1690,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.connect("notify::is-active", self._on_active)
         self.connect("close-request", self.on_close_request)
         self._start_arcade_sounds()
+        self._refresh_practice_offer()
 
     def _centered(self, spacing):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
@@ -1855,6 +1907,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         modes_container.set_halign(Gtk.Align.CENTER)
         
         buttons = Gtk.Box(spacing=32)
+        buttons.add_css_class("home-modes")
+        self.home_mode_buttons = buttons
         buttons.set_halign(Gtk.Align.CENTER)
         buttons.set_margin_start(48)
         buttons.set_margin_end(48)
@@ -1930,6 +1984,15 @@ class KidsWindow(Gtk.ApplicationWindow):
             lambda *_args: self.show_arcade(),
         )
         buttons.append(self.arcade_button_box)
+
+        self.password_button_box = self._mode_button(
+            "Password",
+            "Practice login",
+            "password-mode",
+            lambda *_args: self.show_password_practice(),
+        )
+        self.password_button_box.set_visible(False)
+        buttons.append(self.password_button_box)
         
         modes_container.append(buttons)
         
@@ -2196,6 +2259,28 @@ class KidsWindow(Gtk.ApplicationWindow):
         save.add_css_class("settings-save")
         save.set_halign(Gtk.Align.CENTER)
         save.connect("clicked", self._save_key)
+
+        password_label = Gtk.Label(label="Practice password")
+        password_label.add_css_class("settings-label")
+        password_label.set_margin_top(24)
+        self.password_entry = Gtk.PasswordEntry()
+        self.password_entry.set_show_peek_icon(True)
+        self.password_entry.set_size_request(640, -1)
+        self.password_note = Gtk.Label(label="")
+        self.password_note.add_css_class("settings-note")
+        self.password_note.set_wrap(True)
+        self.password_note.set_max_width_chars(48)
+        self.password_note.set_justify(Gtk.Justification.CENTER)
+        password_buttons = Gtk.Box(spacing=8)
+        password_buttons.set_halign(Gtk.Align.CENTER)
+        save_password = Gtk.Button(label="Save password")
+        save_password.add_css_class("settings-save")
+        save_password.connect("clicked", self._save_practice_password)
+        delete_password = Gtk.Button(label="Delete password")
+        delete_password.add_css_class("profile-button")
+        delete_password.connect("clicked", self._delete_practice_password)
+        password_buttons.append(save_password)
+        password_buttons.append(delete_password)
         
         page.append(title)
         page.append(profiles_label)
@@ -2205,16 +2290,37 @@ class KidsWindow(Gtk.ApplicationWindow):
         page.append(self.key_entry)
         page.append(self.key_note)
         page.append(save)
+        page.append(password_label)
+        page.append(self.password_entry)
+        page.append(self.password_note)
+        page.append(password_buttons)
+        return page
+
+    def _password_page(self):
+        page = self._centered(10)
+        page.set_margin_bottom(70)
+        self.password_prompt = Gtk.Label(label="Type the keys")
+        self.password_prompt.add_css_class("password-prompt")
+        self.password_shift = Gtk.Label(label="")
+        self.password_shift.add_css_class("password-shift")
+        self.password_row = Gtk.Box(spacing=14)
+        self.password_row.set_halign(Gtk.Align.CENTER)
+        self.password_row.set_valign(Gtk.Align.CENTER)
+        page.append(self.password_prompt)
+        page.append(self.password_shift)
+        page.append(self.password_row)
         return page
 
     def show_home(self):
         self._cancel_advance()
         self._stop_listening()
+        self._end_practice()
         self._clear_loading_chrome()
         self._stop_arcade_games()
         self.mode = "home"
         self.back.set_label("Modes")
         self.back.set_visible(False)
+        self._refresh_practice_offer()
         
         # Load profile's difficulty
         try:
@@ -2227,6 +2333,160 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._update_home_selection()
         
         self.stack.set_visible_child_name("home")
+
+    def _home_mode_count(self):
+        return 4 if self.practice_available else 3
+
+    def _refresh_practice_offer(self):
+        """Show Password practice only when this profile has a saved secret.
+
+        The existence check does not load the password.
+        """
+        profile_id = getattr(self.active_profile, "id", "")
+        self.practice_available = kids_password.has_password(profile_id)
+        if hasattr(self, "password_button_box"):
+            self.password_button_box.set_visible(self.practice_available)
+        if hasattr(self, "home_mode_buttons"):
+            if self.practice_available:
+                self.home_mode_buttons.add_css_class("compact")
+                self.home_mode_buttons.set_spacing(16)
+            else:
+                self.home_mode_buttons.remove_css_class("compact")
+                self.home_mode_buttons.set_spacing(32)
+        if self.selected_mode >= self._home_mode_count():
+            self.selected_mode = 1
+
+    def show_password_practice(self):
+        """Load the password from the keyring and start a practice round."""
+        self._cancel_advance()
+        self._stop_listening()
+        self._clear_loading_chrome()
+        self._stop_arcade_games()
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            secret = kids_password.load_password(profile_id)
+        except kids_password.KeyringUnavailable:
+            self.show_home()
+            return
+        if not secret:
+            self._refresh_practice_offer()
+            self.show_home()
+            return
+        stage = getattr(self.active_profile, "password_stage", 0)
+        streak = getattr(self.active_profile, "password_streak", 0)
+        self.practice = kids_password.PracticeSession(secret, stage=stage, streak=streak)
+        secret = None
+        self.mode = "password"
+        self.back.set_label("Modes")
+        self.back.set_visible(True)
+        self._render_password()
+        self.stack.set_visible_child_name("password")
+
+    def _end_practice(self):
+        """Drop the password from memory and persist only non-secret progress."""
+        session = self.practice
+        self.practice = None
+        if session is None:
+            self._clear_password_row()
+            return
+        progress = session.progress()
+        session.drop()
+        kids_profiles.record_password_progress(
+            self.active_profile,
+            progress["password_stage"],
+            progress["password_streak"],
+            progress["password_best"],
+        )
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._clear_password_row()
+
+    def _clear_password_row(self):
+        row = getattr(self, "password_row", None)
+        if row is None:
+            return
+        while (child := row.get_first_child()) is not None:
+            row.remove(child)
+        if hasattr(self, "password_shift"):
+            self.password_shift.set_text("")
+
+    def _render_password(self):
+        session = self.practice
+        self._clear_password_row()
+        if session is None:
+            return
+        for glyph, state in session.slots():
+            shown = glyph if glyph else " "
+            cap = self._letter_key(shown, state if glyph or state in ("current", "wrong") else "todo")
+            cap.add_css_class("password-slot")
+            if not glyph:
+                cap.add_css_class("blank")
+            self.password_row.append(cap)
+        if session.finished and not session.failed_round:
+            self.password_prompt.set_text("Yes!")
+            self.password_prompt.remove_css_class("password-prompt")
+            self.password_prompt.add_css_class("praise")
+            self.password_shift.set_text("")
+        elif session.finished:
+            self.password_prompt.set_text("Try again")
+            self.password_prompt.remove_css_class("praise")
+            self.password_prompt.add_css_class("password-prompt")
+            self.password_shift.set_text("")
+        else:
+            self.password_prompt.set_text("Type the keys")
+            self.password_prompt.remove_css_class("praise")
+            self.password_prompt.add_css_class("password-prompt")
+            if session.shift_needed():
+                self.password_shift.set_text("Hold Shift")
+            else:
+                self.password_shift.set_text("")
+
+    def _password_type(self, character):
+        session = self.practice
+        if session is None or session.finished:
+            return
+        result = session.type_char(character)
+        self._render_password()
+        if result is None:
+            return
+        if result.get("ok") and result.get("speech"):
+            self.speaker.say(result["speech"])
+        elif result.get("ok") and result.get("done"):
+            self.speaker.say("Yes")
+        if result.get("done"):
+            self._schedule_practice_advance()
+
+    def _password_backspace(self):
+        session = self.practice
+        if session is None:
+            return
+        if session.backspace():
+            self._render_password()
+
+    def _password_submit(self):
+        session = self.practice
+        if session is None or session.stage != kids_password.STAGE_LOGIN:
+            return
+        result = session.submit_login()
+        if result is None:
+            return
+        self._render_password()
+        if result.get("ok"):
+            self.speaker.say("Yes")
+        if result.get("done"):
+            self._schedule_practice_advance()
+
+    def _schedule_practice_advance(self):
+        self._cancel_advance()
+        self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_practice)
+
+    def _advance_practice(self):
+        self.advance_timer = 0
+        session = self.practice
+        if self.mode != "password" or session is None:
+            return False
+        session.restart_round()
+        self._render_password()
+        return False
 
     def show_infant(self):
         self._cancel_advance()
@@ -2386,7 +2646,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mode = "settings"
         self.back.set_label("Home")
         self.back.set_visible(True)
+        self._end_practice()
         self._load_settings_form()
+        self._load_password_form()
         self._populate_profiles_list()
         self.stack.set_visible_child_name("settings")
         self.key_entry.grab_focus()
@@ -2438,6 +2700,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.active_profile = kids_profiles.get_active_profile(self.profiles, index)
         kids_profiles.save_profiles(self.profiles, self.active_profile_index)
         self._populate_profiles_list()
+        self._load_password_form()
+        self._refresh_practice_offer()
         
         # Show theme picker if the switched profile has no theme
         if kids_profiles.needs_theme_picker(self.active_profile):
@@ -2470,11 +2734,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         def do_create(*_):
             name = entry.get_text().strip()
             if name:
-                new_index = kids_profiles.create_profile(self.profiles, name)
-                self.active_profile_index = new_index
-                self.active_profile = kids_profiles.get_active_profile(self.profiles, new_index)
-                kids_profiles.save_profiles(self.profiles, self.active_profile_index)
-                self._populate_profiles_list()
+                self._create_profile(name)
             dialog.close()
         
         create_btn.connect("clicked", do_create)
@@ -2489,6 +2749,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         box.append(buttons)
         dialog.set_child(box)
         dialog.present()
+
+    def _create_profile(self, name):
+        """Create a profile and refresh password state for the new active profile."""
+        new_index = kids_profiles.create_profile(self.profiles, name)
+        self.active_profile_index = new_index
+        self.active_profile = kids_profiles.get_active_profile(self.profiles, new_index)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._populate_profiles_list()
+        self._load_password_form()
+        self._refresh_practice_offer()
 
     def _rename_profile_dialog(self, index):
         """Rename a profile."""
@@ -2539,12 +2809,24 @@ class KidsWindow(Gtk.ApplicationWindow):
         """Delete a profile (cannot delete last one)."""
         if len(self.profiles) <= 1:
             return
+        doomed = self.profiles[index]
+        doomed_id = getattr(doomed, "id", "")
+        try:
+            kids_password.clear_password(doomed_id)
+        except kids_password.KeyringUnavailable:
+            self.password_note.set_text(
+                "Could not delete the practice password. The keyring is locked or unavailable."
+            )
+            self.password_note.set_visible(True)
+            return
         self.active_profile_index = kids_profiles.delete_profile(
             self.profiles, self.active_profile_index, index
         )
         self.active_profile = kids_profiles.get_active_profile(self.profiles, self.active_profile_index)
         kids_profiles.save_profiles(self.profiles, self.active_profile_index)
         self._populate_profiles_list()
+        self._load_password_form()
+        self._refresh_practice_offer()
 
     def _load_settings_form(self):
         text, message = kids_voice.settings_form(
@@ -2575,6 +2857,90 @@ class KidsWindow(Gtk.ApplicationWindow):
         else:
             self.key_note.set_text("Saved key removed.")
         self.key_note.set_visible(True)
+
+    def _load_password_form(self):
+        """Parent form never fills in the saved password."""
+        if hasattr(self, "password_entry"):
+            self.password_entry.set_text("")
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            saved = kids_password.backend().has_password(profile_id)
+        except kids_password.KeyringUnavailable:
+            self.password_note.set_text(
+                "The keyring is locked or unavailable. The password was not saved anywhere else."
+            )
+            self.password_note.set_visible(True)
+            return
+        if saved:
+            self.password_note.set_text(
+                "A practice password is saved for this profile. Type a new one to replace it."
+            )
+        else:
+            self.password_note.set_text(
+                "Set a practice password for this profile. It is stored only in the keyring."
+            )
+        self.password_note.set_visible(True)
+
+    def _save_practice_password(self, *_args):
+        password = self.password_entry.get_text()
+        if password == "":
+            self.password_note.set_text("Type a password to save, or use Delete password.")
+            self.password_note.set_visible(True)
+            return
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            replacing = kids_password.backend().has_password(profile_id)
+            kids_password.store_password(profile_id, password)
+        except (kids_password.KeyringUnavailable, ValueError):
+            self.password_note.set_text(
+                "Could not save the password. The keyring is locked or unavailable."
+            )
+            self.password_note.set_visible(True)
+            self.password_entry.set_text("")
+            return
+        self.password_entry.set_text("")
+        password = None
+        if replacing:
+            kids_profiles.clear_password_progress(self.active_profile)
+        # Persist the profile id even on the first save. A fresh install has
+        # not written profiles.json yet, and a new id after restart would
+        # orphan the keyring entry.
+        if not kids_profiles.save_profiles(self.profiles, self.active_profile_index):
+            if not replacing:
+                try:
+                    kids_password.clear_password(profile_id)
+                except kids_password.KeyringUnavailable:
+                    pass
+                self.password_note.set_text(
+                    "Could not save the profile. The practice password was not kept."
+                )
+            else:
+                self.password_note.set_text(
+                    "The password was stored, but the profile could not be saved."
+                )
+            self.password_note.set_visible(True)
+            self._refresh_practice_offer()
+            return
+        self.password_note.set_text("Practice password saved in the keyring on this computer.")
+        self.password_note.set_visible(True)
+        self._refresh_practice_offer()
+
+    def _delete_practice_password(self, *_args):
+        profile_id = getattr(self.active_profile, "id", "")
+        try:
+            kids_password.clear_password(profile_id)
+        except kids_password.KeyringUnavailable:
+            self.password_note.set_text(
+                "Could not delete the password. The keyring is locked or unavailable."
+            )
+            self.password_note.set_visible(True)
+            return
+        kids_profiles.clear_password_progress(self.active_profile)
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self.password_entry.set_text("")
+        self.password_note.set_text("Practice password deleted.")
+        self.password_note.set_visible(True)
+        self._refresh_practice_offer()
 
     def _stop_listening(self):
         self._cancel_hint()
@@ -2873,23 +3239,49 @@ class KidsWindow(Gtk.ApplicationWindow):
         if self.mode == "settings" and keyval == Gdk.KEY_Escape:
             self.show_home()
             return True
+        if self.mode == "password" and keyval == Gdk.KEY_Escape:
+            self.show_home()
+            return True
         if self.hearing_word or token in self.ignored_down:
             self.ignored_down.add(token)
             return True
         if token in self.down_names:
             return True
         name = chord_name(keyval)
-        self.down_names[token] = name
+        # Space is not a chord key. Keep it in down_names so a hold can show the hint.
+        self.down_names[token] = "space" if keyval == Gdk.KEY_space else name
+
+        # Parent chord runs before home, theme, and arcade selection so Return
+        # can finish the chord instead of starting the highlighted choice.
+        if name is not None:
+            others = any(
+                held == name and held_token != token
+                for held_token, held in self.down_names.items()
+            )
+            chord_result = None
+            if not others:
+                chord_result = self.chord.press(name)
+                if chord_result == "arm":
+                    self.speaker.stop()
+                    self._arm_exit()
+                elif chord_result == "reset":
+                    self._disarm_exit()
+                    if self.mode == "password" and name == "return":
+                        self._password_submit()
+            if chord_result in ("advance", "arm") or self.chord.armed:
+                return True
+            if name != "return" or self.mode not in ("home", "theme_picker", "arcade_list"):
+                return True
         
-        # Home screen navigation (after chord bookkeeping)
+        # Home screen navigation
         if self.mode == "home":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if self.home_focus == "mode":
-                    # Switch between infant/toddler/arcade (3 modes)
+                    count = self._home_mode_count()
                     if keyval == Gdk.KEY_Left:
-                        self.selected_mode = (self.selected_mode - 1) % 3
+                        self.selected_mode = (self.selected_mode - 1) % count
                     else:
-                        self.selected_mode = (self.selected_mode + 1) % 3
+                        self.selected_mode = (self.selected_mode + 1) % count
                     self._update_home_selection()
                 elif self.home_focus == "difficulty":
                     # Navigate difficulty tiles
@@ -2911,12 +3303,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                     self.show_infant()
                 elif self.selected_mode == 1:
                     self.show_toddler()
-                else:
+                elif self.selected_mode == 2:
                     self.show_arcade()
+                elif self.practice_available:
+                    self.show_password_practice()
                 return True
             return True
         
-        # Theme picker navigation (after chord bookkeeping)
+        # Theme picker navigation
         if self.mode == "theme_picker":
             if keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
                 if keyval == Gdk.KEY_Left:
@@ -2953,26 +3347,6 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self.show_arcade()
                 return True
         
-        if name is not None:
-            others = any(
-                held == name and held_token != token
-                for held_token, held in self.down_names.items()
-            )
-            if not others:
-                result = self.chord.press(name)
-                if result == "arm":
-                    self.speaker.stop()
-                    self._arm_exit()
-                elif result == "reset":
-                    self._disarm_exit()
-                    if (
-                        name == "space"
-                        and self.mode == "toddler"
-                        and not self._word_loading
-                    ):
-                        self._speak_random_word()
-                        self._arm_space_hint()
-            return True
         if (
             keyval == Gdk.KEY_Escape
             and self.mode not in ("home", "loading")
@@ -2980,8 +3354,26 @@ class KidsWindow(Gtk.ApplicationWindow):
         ):
             self.show_home()
             return True
+        if keyval == Gdk.KEY_space and self.mode != "settings":
+            if self.mode == "toddler" and not self._word_loading:
+                self._speak_random_word()
+                self._arm_space_hint()
+            elif self.mode == "password":
+                self._password_type(" ")
+            return True
         if self.mode == "settings":
             return False
+        if self.mode == "password":
+            if keyval == Gdk.KEY_BackSpace:
+                self._password_backspace()
+                return True
+            if keyval in RETURN_KEYS:
+                self._password_submit()
+                return True
+            typed = password_typed_char(keyval)
+            if typed is not None:
+                self._password_type(typed)
+            return True
         ch = typed_char(keyval)
         if ch is not None and self.mode == "infant":
             self._infant_type(ch)

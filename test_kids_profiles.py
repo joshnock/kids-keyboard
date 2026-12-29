@@ -313,4 +313,9 @@ if __name__ == "__main__":
         )
         if hint != 0:
             raise SystemExit(hint)
+    password = subprocess.call(
+        [sys.executable, str(Path(__file__).with_name("test_kids_password.py"))]
+    )
+    if password != 0:
+        raise SystemExit(password)
     unittest.main()

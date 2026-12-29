@@ -8,7 +8,8 @@
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
 - **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
-- **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a five-key chord.
+- **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
+- **Password practice:** after a parent saves a practice password in Settings, the child can open Password on the home screen and type it. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
 
 Voice needs an xAI API key for new Grok clips. See [Add your Grok API key](#add-your-grok-api-key). Without one, Infant mode uses the espeak-ng robot voice. A toddler word still starts: a cached Grok clip plays when one exists, and otherwise espeak-ng, espeak, or macOS say speaks it.
@@ -21,7 +22,7 @@ The app calls `https://api.x.ai/v1/tts` with an xAI API key. Provide it any one 
 
 1. **Get a key.** Sign in at [console.x.ai](https://console.x.ai), make sure your team has credits or billing, and create an API key under **API Keys**. Copy it when shown.
 2. **Give it to the app** (pick one):
-   - **Settings screen (recommended).** Hold Shift, Ctrl, Command, Space, Return in order, then release within two seconds to open settings. Paste the key into the hidden field and save. It is stored in your login keyring (schema `kids.typing.XaiApiKey`). Saving an empty field removes it.
+   - **Settings screen (recommended).** Hold Shift, Ctrl, Command, Return in order, then release within two seconds to open settings. Space types normally in the settings fields. Paste the key into the hidden field and save. It is stored in your login keyring (schema `kids.typing.XaiApiKey`). Saving an empty field removes it.
    - **Environment variable.** Start the app with `XAI_API_KEY` set:
      ```bash
      export XAI_API_KEY="your-key-here"
@@ -113,7 +114,7 @@ A press of Space, when it is the child’s turn, picks a new voice and says the 
 
 Letting go of Space does not say the word a second time.
 
-Space does none of this when it is the next step of the parent chord, while a word is already being spoken, or while the first-load bar is already on screen.
+Space does none of this while a word is already being spoken, or while the first-load bar is already on screen.
 
 #### The hint
 
@@ -181,15 +182,14 @@ Hold these keys in order, and do not let go of a key once it is down:
 1. Shift
 2. Ctrl
 3. Command (the Super key)
-4. Space
-5. Return
+4. Return
 
-When the fifth key goes down, a ring in the corner starts filling clockwise.
+When the fourth key goes down, a ring in the corner starts filling clockwise.
 
 - Let go, and settings opens.
-- Keep holding all five for two seconds, and the app quits.
+- Keep holding all four for two seconds, and the app quits.
 
-The corner line reads `Shift + Ctrl + Command + Space + Return, hold 2 seconds`. While the ring is filling it also says to release for settings or keep holding to exit.
+The corner line reads `Shift + Ctrl + Command + Return, hold 2 seconds`. While the ring is filling it also says to release for settings or keep holding to exit. Space is not part of the chord. In Settings it types into the text fields, including the practice password.
 
 Escape, or **Home**, leaves settings. On the black loading page, Escape does not leave. The chord still does.
 
@@ -208,6 +208,12 @@ When settings opens, it fills the box from the first place it finds a key:
 The running app looks in the other order: keyring, then the environment, then `~/.bashrc`. A key typed into settings is what the app uses after you save it. Playing clips that are already on disk does not need the key.
 
 The key is billed on the xAI team that created it. A spending limit, a rejected key, a rate limit, or a network failure pauses new downloads for about 8 minutes and says so once. Saving a key in Settings clears that pause immediately. A toddler word whose voice is not cached plays a saved clip in another voice from this session, or any cached voice. If nothing is cached, espeak-ng (or espeak, or macOS say) speaks it. The loading bar does not stay up: after a few seconds the word is shown either way.
+
+### Practice password
+
+Settings also has **Practice password** for the active profile. The field is masked. **Save password** stores it in the login keyring (schema `kids.typing.PracticePassword`, scoped by profile). **Delete password** removes it. The saved password is never written to `profiles.json` or shown again in Settings. If the keyring is locked or missing, Settings says so and does not keep the password in a file, environment variable, or config.
+
+The home screen shows **Password** only for a profile that already has a saved practice password. Practice loads the password from the keyring, then forgets it when the child leaves. Matching is exact, including capital letters, digits, and symbols. The first rounds show the characters. After a few successes, fewer characters stay visible, then the screen uses dots. The last stage accepts Backspace. Progress saved on the profile is only the stage and streaks.
 
 ## How the sound works
 
@@ -260,6 +266,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_ring.py` | The donut that fills while the exit chord is held |
 | `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
 | `kids_profiles.py` | Profiles, themes, and the saved difficulty |
+| `kids_password.py` | Keyring storage and the password-practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
 
 Tests that do not take over the screen:
@@ -270,11 +277,13 @@ python3 test_kids_mix.py
 python3 test_kids_voice.py
 python3 test_kids_ring.py
 python3 test_kids_profiles.py
+python3 test_kids_password.py
 python3 test_hint_keyboard.py
 python3 test_arcade_voice.py
 python3 -m unittest test_kids_arcade
 python3 test_kids_window.py --toddler
 python3 test_kids_window.py --settings
+python3 test_kids_window.py --password
 python3 test_kids_window.py --focus
 python3 test_kids_window.py --arcade
 python3 test_kids_window.py --arcade-gallery
@@ -303,7 +312,7 @@ The picker is toddler-safe: arrow keys or any letter moves the highlight, Space 
 
 ### Profile Management
 
-Behind the parent chord (Shift + Ctrl + Command + Space + Return), the Settings screen now has a **Profiles** section:
+Behind the parent chord (Shift + Ctrl + Command + Return), the Settings screen now has a **Profiles** section:
 
 - Switch between profiles
 - Create new profiles with custom names

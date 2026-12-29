@@ -47,6 +47,8 @@ class LetterTests(unittest.TestCase):
                 self.assertIn(ch, LETTER_NAMES)
 
     def test_watermark_names_the_chord(self):
+        self.assertEqual(WATERMARK, "Shift + Ctrl + Command + Return, hold 2 seconds")
+        self.assertNotIn("Space", WATERMARK)
         self.assertIn("Shift", WATERMARK)
         self.assertIn("Command", WATERMARK)
         self.assertIn("Return", WATERMARK)
@@ -63,7 +65,6 @@ class ChordTests(unittest.TestCase):
         self.assertEqual(chord.press("shift"), "advance")
         self.assertEqual(chord.press("ctrl"), "advance")
         self.assertEqual(chord.press("command"), "advance")
-        self.assertEqual(chord.press("space"), "advance")
         self.assertEqual(chord.press("return"), "arm")
         self.assertTrue(chord.armed)
 
@@ -72,15 +73,22 @@ class ChordTests(unittest.TestCase):
         chord.press("shift")
         self.assertEqual(chord.press("shift"), "ignore")
         self.assertEqual(chord.progress, 1)
-        for name in ("ctrl", "command", "space", "return"):
+        for name in ("ctrl", "command", "return"):
             chord.press(name)
         self.assertEqual(chord.press("return"), "ignore")
         self.assertTrue(chord.armed)
 
+    def test_space_is_not_part_of_the_chord(self):
+        chord = ExitChord()
+        chord.press("shift")
+        self.assertEqual(chord.press("space"), "ignore")
+        self.assertEqual(chord.progress, 1)
+        self.assertFalse(chord.armed)
+
     def test_wrong_order_resets(self):
         chord = ExitChord()
         chord.press("shift")
-        self.assertEqual(chord.press("space"), "reset")
+        self.assertEqual(chord.press("return"), "reset")
         self.assertEqual(chord.progress, 0)
         self.assertFalse(chord.armed)
 
@@ -110,7 +118,7 @@ class ChordTests(unittest.TestCase):
 
     def test_release_after_arm_cancels(self):
         chord = ExitChord()
-        for name in ("shift", "ctrl", "command", "space", "return"):
+        for name in ("shift", "ctrl", "command", "return"):
             chord.press(name)
         self.assertEqual(chord.release("return"), "cancel")
         self.assertFalse(chord.armed)
