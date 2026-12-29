@@ -278,6 +278,23 @@ class PracticeProgressTests(unittest.TestCase):
         practice.drop()
         self.assertFalse(practice.password_loaded)
 
+    def test_failed_username_then_correct_password_is_a_failed_login(self):
+        practice = LoginPractice(username="12", password="Aa")
+        practice.type_char("9")
+        practice.type_char("1")
+        result = practice.type_char("2")
+        self.assertEqual(practice.step, "password")
+        self.assertFalse(practice.finished)
+        self.assertFalse(result["done"])
+        practice.type_char("A")
+        result = practice.type_char("a")
+        self.assertTrue(practice.finished)
+        self.assertTrue(practice.failed_round)
+        self.assertFalse(result["ok"])
+        practice.restart_round()
+        self.assertFalse(practice.failed_round)
+        practice.drop()
+
     def test_username_and_password_progress_stay_separate(self):
         practice = LoginPractice(
             username="12",

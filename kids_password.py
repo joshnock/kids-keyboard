@@ -556,6 +556,10 @@ class LoginPractice:
 
     @property
     def failed_round(self):
+        # A finished login fails if either field had a miss, even when the
+        # password itself was typed cleanly after a wrong student ID.
+        if self.finished:
+            return not (self.username_clean and self.password_clean)
         return self.current.failed_round
 
     def _more_after_current(self):

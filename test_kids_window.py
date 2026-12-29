@@ -2122,6 +2122,17 @@ def main_password():
                     tap(win, _password_keyval(character), 0)
                 if win.practice.step != "password" or win.practice.prompt() != "Type your password":
                     raise RuntimeError("practice did not continue to the password")
+                win.practice.restart_round()
+                win._render_password()
+                tap(win, _password_keyval("9"), 0)
+                for character in kids_password.FAKE_USERNAME:
+                    tap(win, _password_keyval(character), 0)
+                for character in "Other-Pass2!":
+                    tap(win, _password_keyval(character), 0)
+                if not win.practice.finished or not win.practice.failed_round:
+                    raise RuntimeError("a missed username still counted as a clean login")
+                if win.password_prompt.get_text() != "Try again":
+                    raise RuntimeError(win.password_prompt.get_text())
                 win.show_home()
                 win.show_settings()
                 win.username_entry.set_text("000222")
