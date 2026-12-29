@@ -2905,7 +2905,22 @@ class KidsWindow(Gtk.ApplicationWindow):
         # Persist the profile id even on the first save. A fresh install has
         # not written profiles.json yet, and a new id after restart would
         # orphan the keyring entry.
-        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        if not kids_profiles.save_profiles(self.profiles, self.active_profile_index):
+            if not replacing:
+                try:
+                    kids_password.clear_password(profile_id)
+                except kids_password.KeyringUnavailable:
+                    pass
+                self.password_note.set_text(
+                    "Could not save the profile. The practice password was not kept."
+                )
+            else:
+                self.password_note.set_text(
+                    "The password was stored, but the profile could not be saved."
+                )
+            self.password_note.set_visible(True)
+            self._refresh_practice_offer()
+            return
         self.password_note.set_text("Practice password saved in the keyring on this computer.")
         self.password_note.set_visible(True)
         self._refresh_practice_offer()

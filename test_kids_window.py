@@ -2011,6 +2011,17 @@ def main_password():
                 win.show_settings()
                 if win.password_entry.get_text() != "":
                     raise RuntimeError("settings filled in a password")
+                real_save = kids_profiles.save_profiles
+                kids_profiles.save_profiles = lambda *_args, **_kwargs: False
+                win.password_entry.set_text(fake)
+                win._save_practice_password()
+                kids_profiles.save_profiles = real_save
+                if "saved in the keyring" in win.password_note.get_text():
+                    raise RuntimeError("a failed profile save was reported as saved")
+                if fake in win.password_note.get_text():
+                    raise RuntimeError("settings note leaked the password")
+                if kids_password.has_password(win.active_profile.id):
+                    raise RuntimeError("a failed profile save left the password in the keyring")
                 win.password_entry.set_text(fake)
                 win._save_practice_password()
                 if fake in win.password_note.get_text():
