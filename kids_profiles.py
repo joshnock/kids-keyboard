@@ -333,3 +333,13 @@ def clear_username_progress(profile):
     profile.username_stage = 0
     profile.username_streak = 0
     profile.username_best = 0
+
+
+def reset_stats(profile):
+    """Clear practice stats. Name, id, theme, difficulty, and keyring secrets stay."""
+    if profile is None:
+        return
+    profile.completed_words = 0
+    profile.word_stats = {}
+    clear_password_progress(profile)
+    clear_username_progress(profile)

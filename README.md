@@ -129,7 +129,7 @@ Releasing Space hides the hint. If the child types the correct letter while Spac
 
 ### Arcade mode
 
-**Arcade** is the third tile on the home screen. It opens a gallery of game tiles.
+The home screen shows Infant, Toddler, and Arcade. Toddler holds the difficulty tiles. **Login** appears under Arcade after a parent saves a student ID or a password. **Arcade** opens a gallery of game tiles.
 
 - **One highlight.** Exactly one tile is lit with a thick gold border, a glow, and a small grow. Hovering with the mouse and the arrow keys move that same highlight, so two tiles are never lit at once.
 - **Starting a game.** One click on a tile starts it. Enter or Space starts the lit tile.
@@ -318,6 +318,7 @@ Behind the parent chord (Shift + Ctrl + Command + Return), the **Profiles** tab 
 - Create new profiles with custom names
 - Rename existing profiles
 - Delete profiles (the last profile cannot be deleted)
+- Reset stats for one profile, after a confirmation. This clears stars and login practice progress. The name, theme, difficulty, student ID, and password stay.
 - Change the active profile's theme
 
 ### Gamification
