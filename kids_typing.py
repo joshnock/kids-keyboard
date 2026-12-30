@@ -470,6 +470,25 @@ button.settings-save:active {
 button.settings-save label { color: #ffffff; }
 button.settings-save:hover { background-color: #3c8460; }
 button.settings-save:active { background-color: #24563d; }
+button.settings-tab,
+button.settings-tab:hover,
+button.settings-tab:active {
+  background-image: none;
+  background-color: #ffffff;
+  font-size: 24px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 10px 32px;
+  color: #2c2416;
+}
+button.settings-tab.selected,
+button.settings-tab.selected:hover,
+button.settings-tab.selected:active {
+  background-image: none;
+  background-color: #e5926a;
+  color: #ffffff;
+}
+button.settings-tab.selected label { color: #ffffff; }
 
 .watermark-wrap {
   background-color: rgba(255, 255, 255, 0.8);
@@ -668,10 +687,12 @@ def _round_rect(ctx, x, y, width, height, radius):
     ctx.close_path()
 
 
-def _hint_legend(symbol):
-    """Letters and digits are labeled. Every other laptop key stays blank."""
+def _hint_legend(symbol, label_symbols=False):
+    """Letters and digits are labeled. Punctuation stays blank unless asked."""
     if len(symbol) == 1 and symbol.isalnum():
         return symbol.upper()
+    if label_symbols and len(symbol) == 1:
+        return symbol
     return ""
 
 
@@ -707,6 +728,47 @@ def paint_hint_keyboard(ctx, width, height, target):
     ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     for legend, x, y, key_w, key_h in hint_keys(width, height):
         _paint_hint_key(ctx, x, y, key_w, key_h, legend, bool(legend) and legend.lower() == target)
+
+
+# Unshifted key that produces a shifted password character.
+_LOGIN_SHIFT_BASE = {
+    "~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6",
+    "&": "7", "*": "8", "(": "9", ")": "0", "_": "-", "+": "=", "{": "[",
+    "}": "]", "|": "\\", ":": ";", '"': "'", "<": ",", ">": ".", "?": "/",
+}
+
+
+def login_hint_place(character):
+    """Base key and whether Shift is also needed for one login character."""
+    if not character or len(character) != 1:
+        return "", False
+    if character.isalpha():
+        return character.lower(), character.isupper()
+    if character in _LOGIN_SHIFT_BASE:
+        return _LOGIN_SHIFT_BASE[character], True
+    return character, False
+
+
+def paint_login_hint(ctx, width, height, character):
+    """Login hint. Punctuation is labeled, and Shift is lit with a capital or symbol."""
+    base, needs_shift = login_hint_place(character)
+    ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    pad_x, pad_y, gap = 10, 8, 4
+    rows = len(HINT_BOARD)
+    unit = (width - 2 * pad_x) / 15
+    key_h = (height - 2 * pad_y - (rows - 1) * gap) / rows
+    for row_index, row in enumerate(HINT_BOARD):
+        y = pad_y + row_index * (key_h + gap)
+        x = pad_x
+        for symbol, units in row:
+            key_w = units * unit - gap
+            shifted = needs_shift and symbol == "shift"
+            matched = bool(base) and len(symbol) == 1 and symbol.lower() == base.lower()
+            label = "Shift" if symbol == "shift" and shifted else _hint_legend(symbol, label_symbols=True)
+            if matched and character and character != label:
+                label = character
+            _paint_hint_key(ctx, x, y, key_w, key_h, label, shifted or matched)
+            x += units * unit
 
 
 def _paint_hint_key(ctx, x, y, width, height, letter, target):
@@ -786,6 +848,24 @@ class HintKeyboard(Gtk.DrawingArea):
         if width <= 0 or height <= 0:
             return
         paint_hint_keyboard(ctx, width, height, self.letter)
+
+
+class LoginHintKeyboard(HintKeyboard):
+    """The next login key. Hidden until Ctrl is held."""
+
+    def __init__(self):
+        super().__init__()
+        self.character = ""
+
+    def set_character(self, character):
+        self.character = character or ""
+        self.letter = self.character
+        self.queue_draw()
+
+    def _draw(self, _area, ctx, width, height):
+        if width <= 0 or height <= 0:
+            return
+        paint_login_hint(ctx, width, height, self.character)
 
 
 class AppMark(Gtk.DrawingArea):
@@ -1608,6 +1688,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._word_serial = 0
         self._hint_timer = 0
         self._hint_pending = False
+        self._login_hint_timer = 0
+        self._login_hint_pending = False
         self._auto_spoken = -1
         self._landed_voice = None
         self.ignored_down = set()
@@ -2209,59 +2291,82 @@ class KidsWindow(Gtk.ApplicationWindow):
             if widget is not None:
                 widget.stop()
 
-    def _settings_page(self):
-        # The page itself scrolls. A centered column taller than the screen
-        # used to grow the window and hide the password controls.
+    def _settings_column(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         page.add_css_class("settings-page")
         page.set_halign(Gtk.Align.CENTER)
-        page.set_margin_top(52)
+        page.set_margin_top(8)
         page.set_margin_bottom(64)
         page.set_margin_start(24)
         page.set_margin_end(24)
-        title = Gtk.Label(label="Settings")
-        title.add_css_class("settings-title")
-        
-        # Profiles section
+        return page
+
+    def _settings_scroll(self, page):
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_child(page)
+        return scroll
+
+    def _settings_page(self):
+        # Two parent tabs. Each one scrolls, so a short screen can still reach
+        # every profile action and every secret field.
+        shell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        shell.set_margin_top(52)
+        tabs = Gtk.Box(spacing=12)
+        tabs.set_halign(Gtk.Align.CENTER)
+        self.profiles_tab_button = Gtk.Button(label="Profiles")
+        self.profiles_tab_button.add_css_class("settings-tab")
+        self.profiles_tab_button.connect("clicked", lambda *_: self.show_settings_tab("profiles"))
+        self.settings_tab_button = Gtk.Button(label="Settings")
+        self.settings_tab_button.add_css_class("settings-tab")
+        self.settings_tab_button.connect("clicked", lambda *_: self.show_settings_tab("settings"))
+        tabs.append(self.profiles_tab_button)
+        tabs.append(self.settings_tab_button)
+
+        profiles = self._settings_column()
         profiles_label = Gtk.Label(label="Profiles")
         profiles_label.add_css_class("settings-label")
-        
         self.profiles_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.profiles_list.add_css_class("profile-list")
-        
-        # Cap the profile list so several children do not push the secrets away.
-        # The outer settings scroll still reaches every control.
-        profiles_scroll = Gtk.ScrolledWindow()
-        profiles_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        profiles_scroll.set_max_content_height(132)
-        profiles_scroll.set_propagate_natural_height(True)
-        profiles_scroll.set_child(self.profiles_list)
-        
+        profiles_list_scroll = Gtk.ScrolledWindow()
+        profiles_list_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        profiles_list_scroll.set_max_content_height(360)
+        profiles_list_scroll.set_propagate_natural_height(True)
+        profiles_list_scroll.set_child(self.profiles_list)
         profiles_buttons = Gtk.Box(spacing=8)
         profiles_buttons.set_halign(Gtk.Align.CENTER)
-        
         create_btn = Gtk.Button(label="Create Profile")
         create_btn.add_css_class("profile-button")
         create_btn.connect("clicked", self._create_profile_dialog)
-        
         theme_btn = Gtk.Button(label="Change Theme")
         theme_btn.add_css_class("profile-button")
         theme_btn.connect("clicked", lambda *_: self.show_theme_picker())
-        
         profiles_buttons.append(create_btn)
         profiles_buttons.append(theme_btn)
-        
-        # API key section
+        profiles.append(profiles_label)
+        profiles.append(profiles_list_scroll)
+        profiles.append(profiles_buttons)
+
+        secrets = self._settings_column()
+        secrets.set_size_request(640, -1)
+        secrets.set_hexpand(False)
         label = Gtk.Label(label="xAI API key")
         label.add_css_class("settings-label")
-        label.set_margin_top(8)
         self.key_entry = Gtk.PasswordEntry()
         self.key_entry.set_show_peek_icon(True)
         self.key_entry.set_size_request(640, -1)
+        self.key_entry.set_hexpand(False)
+        self.key_entry.set_halign(Gtk.Align.CENTER)
         self.key_note = Gtk.Label(label="")
         self.key_note.add_css_class("settings-note")
         self.key_note.set_wrap(True)
+        self.key_note.set_width_chars(42)
         self.key_note.set_max_width_chars(42)
+        self.key_note.set_size_request(640, -1)
+        self.key_note.set_hexpand(False)
+        self.key_note.set_halign(Gtk.Align.CENTER)
         self.key_note.set_justify(Gtk.Justification.CENTER)
         self.key_note.set_visible(False)
         save = Gtk.Button(label="Save key")
@@ -2275,10 +2380,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.username_entry = Gtk.PasswordEntry()
         self.username_entry.set_show_peek_icon(True)
         self.username_entry.set_size_request(640, -1)
+        self.username_entry.set_hexpand(False)
+        self.username_entry.set_halign(Gtk.Align.CENTER)
         self.username_note = Gtk.Label(label="")
         self.username_note.add_css_class("settings-note")
         self.username_note.set_wrap(True)
+        self.username_note.set_width_chars(48)
         self.username_note.set_max_width_chars(48)
+        self.username_note.set_size_request(640, -1)
+        self.username_note.set_hexpand(False)
+        self.username_note.set_halign(Gtk.Align.CENTER)
         self.username_note.set_justify(Gtk.Justification.CENTER)
         username_buttons = Gtk.Box(spacing=8)
         username_buttons.set_halign(Gtk.Align.CENTER)
@@ -2297,10 +2408,16 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.password_entry = Gtk.PasswordEntry()
         self.password_entry.set_show_peek_icon(True)
         self.password_entry.set_size_request(640, -1)
+        self.password_entry.set_hexpand(False)
+        self.password_entry.set_halign(Gtk.Align.CENTER)
         self.password_note = Gtk.Label(label="")
         self.password_note.add_css_class("settings-note")
         self.password_note.set_wrap(True)
+        self.password_note.set_width_chars(48)
         self.password_note.set_max_width_chars(48)
+        self.password_note.set_size_request(640, -1)
+        self.password_note.set_hexpand(False)
+        self.password_note.set_halign(Gtk.Align.CENTER)
         self.password_note.set_justify(Gtk.Justification.CENTER)
         password_buttons = Gtk.Box(spacing=8)
         password_buttons.set_halign(Gtk.Align.CENTER)
@@ -2312,29 +2429,39 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.delete_password.connect("clicked", self._delete_practice_password)
         password_buttons.append(save_password)
         password_buttons.append(self.delete_password)
-        
-        page.append(title)
-        page.append(profiles_label)
-        page.append(profiles_scroll)
-        page.append(profiles_buttons)
-        page.append(label)
-        page.append(self.key_entry)
-        page.append(self.key_note)
-        page.append(save)
-        page.append(username_label)
-        page.append(self.username_entry)
-        page.append(self.username_note)
-        page.append(username_buttons)
-        page.append(password_label)
-        page.append(self.password_entry)
-        page.append(self.password_note)
-        page.append(password_buttons)
-        self.settings_scroll = Gtk.ScrolledWindow()
-        self.settings_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.settings_scroll.set_hexpand(True)
-        self.settings_scroll.set_vexpand(True)
-        self.settings_scroll.set_child(page)
-        return self.settings_scroll
+        secrets.append(label)
+        secrets.append(self.key_entry)
+        secrets.append(self.key_note)
+        secrets.append(save)
+        secrets.append(username_label)
+        secrets.append(self.username_entry)
+        secrets.append(self.username_note)
+        secrets.append(username_buttons)
+        secrets.append(password_label)
+        secrets.append(self.password_entry)
+        secrets.append(self.password_note)
+        secrets.append(password_buttons)
+
+        self.profiles_scroll = self._settings_scroll(profiles)
+        # Keep the Settings column near 640 px. A long note otherwise stretches
+        # the fields across the whole window.
+        secrets_clamp = Gtk.ScrolledWindow()
+        secrets_clamp.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        secrets_clamp.set_max_content_width(640)
+        secrets_clamp.set_propagate_natural_width(True)
+        secrets_clamp.set_halign(Gtk.Align.CENTER)
+        secrets_clamp.set_child(secrets)
+        self.settings_scroll = self._settings_scroll(secrets_clamp)
+        self.settings_tabs = Gtk.Stack()
+        self.settings_tabs.set_hexpand(True)
+        self.settings_tabs.set_vexpand(True)
+        self.settings_tabs.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.settings_tabs.add_named(self.profiles_scroll, "profiles")
+        self.settings_tabs.add_named(self.settings_scroll, "settings")
+        shell.append(tabs)
+        shell.append(self.settings_tabs)
+        self.show_settings_tab("profiles")
+        return shell
 
     def _password_page(self):
         page = self._centered(10)
@@ -2346,9 +2473,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.password_row = Gtk.Box(spacing=14)
         self.password_row.set_halign(Gtk.Align.CENTER)
         self.password_row.set_valign(Gtk.Align.CENTER)
+        self.login_hint = LoginHintKeyboard()
         page.append(self.password_prompt)
         page.append(self.password_shift)
         page.append(self.password_row)
+        page.append(self.login_hint)
         return page
 
     def show_home(self):
@@ -2430,6 +2559,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.mode = "password"
         self.back.set_label("Modes")
         self.back.set_visible(True)
+        self._cancel_login_hint()
         self._render_password()
         self.stack.set_visible_child_name("password")
 
@@ -2437,6 +2567,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         """Drop the password from memory and persist only non-secret progress."""
         session = self.practice
         self.practice = None
+        self._cancel_login_hint()
         if session is None:
             self._clear_password_row()
             return
@@ -2506,6 +2637,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         result = session.type_char(character)
         self._render_password()
+        self._refresh_login_hint()
         if result is None:
             return
         if result.get("ok") and result.get("speech"):
@@ -2521,6 +2653,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         if session.backspace():
             self._render_password()
+            self._refresh_login_hint()
 
     def _password_submit(self):
         session = self.practice
@@ -2711,10 +2844,27 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._load_password_form()
         self._populate_profiles_list()
         self.stack.set_visible_child_name("settings")
-        adjustment = self.settings_scroll.get_vadjustment()
+        self.show_settings_tab("profiles")
+
+    def show_settings_tab(self, name):
+        """Switch the parent between Profiles and the key and login fields."""
+        if not hasattr(self, "settings_tabs"):
+            return
+        self.settings_tabs.set_visible_child_name(name)
+        for button, tab in (
+            (self.profiles_tab_button, "profiles"),
+            (self.settings_tab_button, "settings"),
+        ):
+            if tab == name:
+                button.add_css_class("selected")
+            else:
+                button.remove_css_class("selected")
+        scroll = self.settings_scroll if name == "settings" else self.profiles_scroll
+        adjustment = scroll.get_vadjustment()
         if adjustment is not None:
             adjustment.set_value(adjustment.get_lower())
-        self.key_entry.grab_focus()
+        if name == "settings":
+            self.key_entry.grab_focus()
 
     def _populate_profiles_list(self):
         """Populate the profiles list in settings."""
@@ -3415,6 +3565,15 @@ class KidsWindow(Gtk.ApplicationWindow):
                     self._disarm_exit()
                     if self.mode == "password" and name == "return":
                         self._password_submit()
+            if self.mode == "password" and (
+                name == "command" or chord_result == "arm" or self.chord.armed
+            ):
+                # Shift and Ctrl are also how a child types a capital and asks
+                # for the hint. The chord is only unmistakable once Command is down.
+                self._cancel_login_hint()
+            if self.mode == "password" and name == "ctrl" and not self.chord.armed:
+                self._press_login_ctrl()
+                return True
             if chord_result in ("advance", "arm") or self.chord.armed:
                 return True
             if name != "return" or self.mode not in ("home", "theme_picker", "arcade_list"):
@@ -3568,6 +3727,8 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self.show_settings()
         if name == "space":
             self._cancel_hint()
+        if name == "ctrl" and "ctrl" not in self.down_names.values():
+            self._cancel_login_hint()
         return True
 
     def _arm_exit(self):
@@ -3670,8 +3831,63 @@ class KidsWindow(Gtk.ApplicationWindow):
         if hint is not None:
             hint.set_visible(False)
 
+    def _login_next_character(self):
+        session = self.practice
+        if self.mode != "password" or session is None or session.finished:
+            return ""
+        expected = session.expected() if hasattr(session, "expected") else None
+        if not expected or len(expected) != 1:
+            return ""
+        return expected
+
+    def _press_login_ctrl(self):
+        """Ctrl names the next character. Holding it shows the key, like Space does for a word."""
+        character = self._login_next_character()
+        speech = kids_password.spoken_feedback(character)
+        if speech:
+            self.speaker.say(speech)
+        self._cancel_login_hint()
+        self._login_hint_pending = True
+        self._login_hint_timer = GLib.timeout_add(HINT_MS, self._show_login_hint)
+
+    def _show_login_hint(self):
+        self._login_hint_timer = 0
+        if (
+            not self._login_hint_pending
+            or self.chord.armed
+            or "ctrl" not in self.down_names.values()
+        ):
+            self._login_hint_pending = False
+            return False
+        character = self._login_next_character()
+        if not character:
+            return False
+        self.login_hint.set_character(character)
+        self.login_hint.set_visible(True)
+        return False
+
+    def _refresh_login_hint(self):
+        hint = getattr(self, "login_hint", None)
+        if hint is None or not hint.get_visible():
+            return
+        character = self._login_next_character()
+        if not character:
+            hint.set_visible(False)
+            return
+        hint.set_character(character)
+
+    def _cancel_login_hint(self):
+        if self._login_hint_timer:
+            GLib.source_remove(self._login_hint_timer)
+            self._login_hint_timer = 0
+        self._login_hint_pending = False
+        hint = getattr(self, "login_hint", None)
+        if hint is not None:
+            hint.set_visible(False)
+
     def _drop_keys(self):
         self._cancel_hint()
+        self._cancel_login_hint()
         self.down_names.clear()
         # Keep suppressed_keys - they clear on release
         self.chord.reset()

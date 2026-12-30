@@ -484,6 +484,12 @@ def main_settings():
             kids_profiles.save_profiles(win.profiles, win.active_profile_index)
             win.show_settings()
             pump(0.3)
+            if win.settings_tabs.get_visible_child_name() != "profiles":
+                raise RuntimeError("settings did not open on the Profiles tab")
+            win.show_settings_tab("settings")
+            pump(0.2)
+            if win.settings_tabs.get_visible_child_name() != "settings":
+                raise RuntimeError("the Settings tab did not open")
             page = win.stack.get_child_by_name("settings")
             if win.get_height() > 800 or page.get_height() > 800:
                 raise RuntimeError(
@@ -492,6 +498,23 @@ def main_settings():
                 )
             if win.get_width() > 1280:
                 raise RuntimeError(f"settings width {win.get_width()} exceeds 1280")
+            win.show_settings_tab("profiles")
+            pump(0.2)
+            if win.profiles_list.get_height() > 800:
+                raise RuntimeError("the Profiles tab grew past 800 px")
+            win.show_settings_tab("settings")
+            for _attempt in range(20):
+                pump(0.1)
+                ok, bounds = win.key_entry.compute_bounds(win)
+                if ok and bounds.size.width >= 600:
+                    break
+            for field in (win.key_entry, win.username_entry, win.password_entry):
+                ok, bounds = field.compute_bounds(win)
+                if not ok or bounds.size.width < 600 or bounds.size.width > 680:
+                    raise RuntimeError(f"settings field width {bounds.size.width if ok else 'missing'}")
+                center = bounds.origin.x + bounds.size.width / 2
+                if abs(center - win.get_width() / 2) > 40:
+                    raise RuntimeError(f"settings field was not centered at {center:.0f}")
             for control in (
                 win.username_entry,
                 win.password_entry,
@@ -2166,10 +2189,80 @@ def main_password():
                 glyphs = [glyph for glyph, _state in win.practice.slots()]
                 if "".join(glyphs) != kids_password.FAKE_USERNAME:
                     raise RuntimeError("username follow stage hid characters")
+                press(win, Gdk.KEY_Control_L, 37)
+                if win.practice.pos != 0 or win.practice.failed_round:
+                    raise RuntimeError("Ctrl counted as a typed character")
+                if not win.speaker.said or win.speaker.said[-1] != kids_password.FAKE_USERNAME[0]:
+                    raise RuntimeError(f"Ctrl said {win.speaker.said[-1:]}")
+                if kids_password.FAKE_USERNAME in "".join(win.speaker.said):
+                    raise RuntimeError("Ctrl speech included the username")
+                tap(win, _password_keyval(kids_password.FAKE_USERNAME[0]), 0)
+                if win.practice.pos != 1:
+                    raise RuntimeError("a letter typed while Ctrl was held did not register")
+                win.practice.restart_round()
+                win._render_password()
+                release(win, Gdk.KEY_Control_L, 37)
+                press(win, Gdk.KEY_Control_L, 37)
+                pump(1.2)
+                if not win.login_hint.get_visible() or win.login_hint.character != kids_password.FAKE_USERNAME[0]:
+                    raise RuntimeError("holding Ctrl did not show the next login key")
+                for character in kids_password.FAKE_USERNAME[:3]:
+                    tap(win, _password_keyval(character), 0)
+                if win.practice.pos != 3 or win.login_hint.character != "1":
+                    raise RuntimeError("the Ctrl hint did not follow the next character")
+                release(win, Gdk.KEY_Control_L, 37)
+                if win.login_hint.get_visible():
+                    raise RuntimeError("releasing Ctrl left the login hint up")
+                win.practice.restart_round()
+                win._render_password()
+                press(win, Gdk.KEY_Control_L, 37)
+                pump(1.2)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("holding Ctrl did not show the login hint")
+                press(win, Gdk.KEY_Shift_L, 50)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("Shift while Ctrl was held hid the login hint")
+                release(win, Gdk.KEY_Shift_L, 50)
+                release(win, Gdk.KEY_Control_L, 37)
+                press(win, Gdk.KEY_Shift_L, 50)
+                press(win, Gdk.KEY_Control_L, 37)
+                if not win.speaker.said or win.speaker.said[-1] != kids_password.FAKE_USERNAME[0]:
+                    raise RuntimeError("Ctrl after Shift did not say the next character")
+                pump(1.2)
+                if not win.login_hint.get_visible():
+                    raise RuntimeError("Ctrl after Shift did not show the login hint")
+                press(win, Gdk.KEY_Super_L, 133)
+                if win.login_hint.get_visible():
+                    raise RuntimeError("Command did not hide the login hint")
+                press(win, Gdk.KEY_Return, 36)
+                if not win.chord.armed:
+                    raise RuntimeError("the parent chord did not arm during login practice")
+                release(win, Gdk.KEY_Return, 36)
+                if win.mode != "settings":
+                    raise RuntimeError("releasing the login chord did not open settings")
+                for keyval, keycode in (
+                    (Gdk.KEY_Return, 36),
+                    (Gdk.KEY_Super_L, 133),
+                    (Gdk.KEY_Control_L, 37),
+                    (Gdk.KEY_Shift_L, 50),
+                ):
+                    release(win, keyval, keycode)
+                win.show_password_practice()
+                if win.mode != "password":
+                    raise RuntimeError("login practice did not restart after settings")
                 for character in kids_password.FAKE_USERNAME:
                     tap(win, _password_keyval(character), 0)
                 if win.practice.step != "password" or win.practice.prompt() != "Type your password":
                     raise RuntimeError("practice did not continue to the password")
+                press(win, Gdk.KEY_Control_L, 37)
+                pump(1.2)
+                if win.login_hint.character != "O":
+                    raise RuntimeError(f"capital hint was {win.login_hint.character}")
+                from kids_typing import HINT_HEIGHT, HINT_WIDTH, paint_login_hint
+                import cairo
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, HINT_WIDTH, HINT_HEIGHT)
+                paint_login_hint(cairo.Context(surface), HINT_WIDTH, HINT_HEIGHT, "O")
+                release(win, Gdk.KEY_Control_L, 37)
                 win.practice.restart_round()
                 win._render_password()
                 tap(win, _password_keyval("9"), 0)

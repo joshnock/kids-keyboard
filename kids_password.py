@@ -570,6 +570,9 @@ class LoginPractice:
             return "Type your student ID"
         return "Type your password"
 
+    def expected(self):
+        return self.current.expected()
+
     def slots(self):
         return self.current.slots()
 
