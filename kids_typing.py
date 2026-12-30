@@ -119,12 +119,12 @@ window.kids {
 }
 
 .home-title {
-  font-size: 68px;
+  font-size: 54px;
   font-weight: 800;
   color: #2c2416;
 }
 .home-sub {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
   color: #8a7260;
 }
@@ -190,18 +190,19 @@ window.kids {
 }
 
 .difficulty-strip {
-  margin-top: 12px;
+  margin-top: 0;
 }
 .difficulty-tile {
   background-color: #ffffff;
-  border-radius: 16px;
-  min-width: 110px;
-  min-height: 160px;
-  padding: 14px 18px;
-  margin: 0 6px;
-  border: 4px solid transparent;
+  border-radius: 18px;
+  min-width: 128px;
+  min-height: 118px;
+  padding: 8px 6px 6px;
+  margin: 0;
+  border: 3px solid #eadfd2;
 }
 .difficulty-tile.selected {
+  border-width: 4px;
   border-color: #c2410c;
   background-color: #fff4e6;
 }
@@ -210,22 +211,25 @@ window.kids {
   box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.3);
 }
 .difficulty-label {
-  font-size: 24px;
+  font-size: 40px;
   font-weight: 800;
   color: #2c2416;
 }
 .difficulty-caption {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 700;
   color: #8a7260;
-  margin-top: 6px;
+  margin-top: 4px;
+}
+.difficulty-tile.selected .difficulty-caption {
+  color: #2c2416;
 }
 .difficulty-note {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: #a08878;
-  margin-top: 8px;
-  max-width: 150px;
+  margin-top: 4px;
+  max-width: 140px;
 }
 
 button.mode,
@@ -242,29 +246,38 @@ button.mode:focus {
 }
 .mode-key {
   border-radius: 36px;
-  min-width: 300px;
-  min-height: 230px;
 }
 .mode-key.infant-mode { background-color: #e5926a; }
-.mode-key.toddler-mode { background-color: #7eb6ea; }
 .mode-key.arcade-mode { background-color: #9b87f5; }
 .mode-key.password-mode { background-color: #5bb89a; }
+.toddler-group {
+  background-color: #7eb6ea;
+  border-radius: 36px;
+}
 .mode-face {
   border-radius: 36px 36px 28px 28px;
   margin-bottom: 16px;
-  padding: 36px 32px 20px;
+  padding: 28px 20px 16px;
 }
 .mode-key.infant-mode .mode-face { background-color: #ffd8c2; }
-.mode-key.toddler-mode .mode-face { background-color: #d7ebff; }
+.toddler-group .mode-face { background-color: #d7ebff; }
 .mode-key.arcade-mode .mode-face { background-color: #e9e3ff; }
-.mode-key.password-mode .mode-face { background-color: #d8f3ea; }
-.home-modes.compact .mode-key {
-  min-width: 220px;
-  min-height: 180px;
+.mode-key.password-mode .mode-face {
+  background-color: #d8f3ea;
+  padding: 18px 16px 12px;
 }
-.home-modes.compact .mode-face { padding: 24px 16px 14px; }
-.home-modes.compact .mode-title { font-size: 34px; }
-.home-modes.compact .mode-sub { font-size: 16px; }
+.toddler-group button.mode,
+.toddler-group button.mode:hover,
+.toddler-group button.mode:active,
+.toddler-group button.mode:focus {
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: 0;
+}
 .password-prompt {
   font-size: 32px;
   font-weight: 800;
@@ -296,7 +309,11 @@ button.mode:focus {
 button.mode label { color: #2c2416; }
 button.mode .mode-sub { color: #8a7260; }
 .mode-title { font-size: 52px; font-weight: 800; }
+.infant-mode .mode-title,
+.arcade-mode .mode-title { font-size: 48px; }
+.password-mode .mode-title { font-size: 40px; }
 .mode-sub { font-size: 22px; font-weight: 700; }
+.password-mode .mode-sub { font-size: 19px; }
 
 .arcade-title {
   font-size: 48px;
@@ -606,6 +623,18 @@ def password_typed_char(keyval):
     return kids_password.password_char_from_keyval(
         keyval, Gdk.keyval_to_unicode(keyval)
     )
+
+
+def home_icon_path(name):
+    """Return the home-screen illustration, preferring the 2x drawing."""
+    folder = os.path.join(APP_DIR, "assets", "home")
+    hi = os.path.join(folder, f"{name}@2x.png")
+    if os.path.isfile(hi):
+        return hi
+    path = os.path.join(folder, f"{name}.png")
+    if os.path.isfile(path):
+        return path
+    return None
 
 
 def word_picture_path(word, theme="simple"):
@@ -1782,11 +1811,40 @@ class KidsWindow(Gtk.ApplicationWindow):
         box.set_vexpand(True)
         return box
 
-    def _mode_button(self, title, subtitle, css_class, handler):
+    def _home_picture(self, path, width, height):
+        picture = Gtk.Picture()
+        if path:
+            picture.set_filename(path)
+        picture.set_can_shrink(True)
+        picture.set_can_target(False)
+        picture.set_size_request(width, height)
+        picture.set_halign(Gtk.Align.CENTER)
+        picture.set_valign(Gtk.Align.CENTER)
+        picture.set_vexpand(True)
+        if hasattr(Gtk, "ContentFit"):
+            picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+        return picture
+
+    def _mode_button(
+        self,
+        title,
+        subtitle,
+        css_class,
+        handler,
+        picture_path=None,
+        picture_size=(160, 160),
+        horizontal=False,
+        wrap_subtitle=False,
+    ):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         box.add_css_class("mode-key")
         box.add_css_class(css_class)
-        face = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        face = Gtk.Box(
+            orientation=(
+                Gtk.Orientation.HORIZONTAL if horizontal else Gtk.Orientation.VERTICAL
+            ),
+            spacing=12 if horizontal else 6,
+        )
         face.add_css_class("mode-face")
         face.set_hexpand(True)
         face.set_vexpand(True)
@@ -1794,19 +1852,39 @@ class KidsWindow(Gtk.ApplicationWindow):
         face.set_valign(Gtk.Align.FILL)
         heading = Gtk.Label(label=title)
         heading.add_css_class("mode-title")
-        heading.set_halign(Gtk.Align.CENTER)
-        heading.set_xalign(0.5)
+        heading.set_halign(Gtk.Align.CENTER if not horizontal else Gtk.Align.START)
+        heading.set_xalign(0.5 if not horizontal else 0)
         detail = Gtk.Label(label=subtitle)
         detail.add_css_class("mode-sub")
-        detail.set_halign(Gtk.Align.CENTER)
-        detail.set_xalign(0.5)
-        face.append(heading)
-        face.append(detail)
+        detail.set_halign(Gtk.Align.CENTER if not horizontal else Gtk.Align.START)
+        detail.set_xalign(0.5 if not horizontal else 0)
+        if wrap_subtitle:
+            detail.set_wrap(True)
+            detail.set_justify(Gtk.Justification.LEFT)
+            detail.set_max_width_chars(14)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        text.set_valign(Gtk.Align.CENTER)
+        text.set_hexpand(horizontal)
+        text.append(heading)
+        text.append(detail)
+        if picture_path:
+            picture = self._home_picture(picture_path, *picture_size)
+            if horizontal:
+                picture.set_vexpand(False)
+                face.append(picture)
+                face.append(text)
+            else:
+                face.append(text)
+                face.append(picture)
+        else:
+            face.append(text)
         box.append(face)
         button = Gtk.Button()
         button.set_child(box)
         button.add_css_class("mode")
         button.add_css_class(css_class)
+        button.set_hexpand(False)
+        button.set_vexpand(True)
         button.connect("clicked", handler)
         return button
 
@@ -1975,114 +2053,168 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.remove_css_class("loading")
 
     def _home_page(self):
-        page = self._centered(22)
+        # Match the 1280x800 mockup: header at y 28, cards from y 152 to 760.
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.set_halign(Gtk.Align.FILL)
+        page.set_valign(Gtk.Align.FILL)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
+        header.add_css_class("home-header")
+        header.set_halign(Gtk.Align.CENTER)
+        header.set_valign(Gtk.Align.CENTER)
+        header.set_margin_top(28)
+        header.set_size_request(-1, 96)
+        header.append(AppMark(88))
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        titles.set_valign(Gtk.Align.CENTER)
         title = Gtk.Label(label="Kids Keyboard")
         title.add_css_class("home-title")
+        title.set_halign(Gtk.Align.START)
+        title.set_xalign(0)
         subtitle = Gtk.Label(label=random.choice(SLOGANS))
         subtitle.add_css_class("home-sub")
-        subtitle.set_wrap(True)
-        subtitle.set_justify(Gtk.Justification.CENTER)
-        subtitle.set_max_width_chars(32)
-        
-        # Mode buttons container
-        modes_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        modes_container.set_halign(Gtk.Align.CENTER)
-        
-        buttons = Gtk.Box(spacing=32)
+        subtitle.set_halign(Gtk.Align.START)
+        subtitle.set_xalign(0)
+        titles.append(title)
+        titles.append(subtitle)
+        header.append(titles)
+
+        buttons = Gtk.Box(spacing=24)
         buttons.add_css_class("home-modes")
         self.home_mode_buttons = buttons
         buttons.set_halign(Gtk.Align.CENTER)
         buttons.set_margin_start(48)
         buttons.set_margin_end(48)
-        
+        buttons.set_margin_top(28)
+        buttons.set_margin_bottom(40)
+        buttons.set_vexpand(True)
+
         self.infant_button_box = self._mode_button(
             "Infant",
             "Hear the letters",
             "infant-mode",
             lambda *_args: self.show_infant(),
+            picture_path=home_icon_path("icon_infant"),
+            picture_size=(168, 162),
         )
+        self.infant_button_box.set_size_request(272, 608)
+        self.infant_button_box.set_hexpand(False)
         buttons.append(self.infant_button_box)
-        
-        # Toddler button with difficulty strip below
-        toddler_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        toddler_column.set_halign(Gtk.Align.CENTER)
-        
-        self.toddler_button_box = self._mode_button(
-            "Toddler",
-            "Spell a word",
-            "toddler-mode",
-            lambda *_args: self.show_toddler(),
+
+        # Toddler is a container: the mode button and the difficulty tiles are siblings.
+        toddler_group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        toddler_group.add_css_class("toddler-group")
+        toddler_group.set_size_request(552, 608)
+        self.toddler_group = toddler_group
+        face = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        face.add_css_class("mode-face")
+        face.set_hexpand(True)
+        face.set_vexpand(True)
+        toddler_group.set_hexpand(False)
+        toddler_group.set_halign(Gtk.Align.CENTER)
+
+        toddler_face = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        toddler_face.set_vexpand(True)
+        toddler_title = Gtk.Label(label="Toddler")
+        toddler_title.add_css_class("mode-title")
+        toddler_sub = Gtk.Label(label="Spell a word")
+        toddler_sub.add_css_class("mode-sub")
+        toddler_face.append(toddler_title)
+        toddler_face.append(toddler_sub)
+        toddler_face.append(
+            self._home_picture(word_picture_path("cat", "simple"), 220, 220)
         )
-        toddler_column.append(self.toddler_button_box)
-        
-        # Difficulty strip
-        difficulty_strip = Gtk.Box(spacing=8)
+        self.toddler_button_box = Gtk.Button()
+        self.toddler_button_box.set_child(toddler_face)
+        self.toddler_button_box.add_css_class("mode")
+        self.toddler_button_box.set_vexpand(True)
+        self.toddler_button_box.connect("clicked", lambda *_args: self.show_toddler())
+        face.append(self.toddler_button_box)
+
+        difficulty_strip = Gtk.Box(spacing=18)
         difficulty_strip.add_css_class("difficulty-strip")
         difficulty_strip.set_halign(Gtk.Align.CENTER)
-        
+        difficulty_strip.set_margin_bottom(12)
+
         self.difficulty_tiles = []
         difficulty_examples = [("CAT", "Beginner", "Matches your keyboard"),
                                ("cat", "Medium", "Lowercase letters"),
                                ("CaT", "Advanced", "Mixed case")]
-        
+
         for idx, (example, caption, note) in enumerate(difficulty_examples):
             tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             tile.add_css_class("difficulty-tile")
-            tile.set_size_request(110, 160)
-            
+            tile.set_size_request(156, 150)
+            tile.set_halign(Gtk.Align.CENTER)
+            tile.set_valign(Gtk.Align.CENTER)
+
             label = Gtk.Label(label=example)
             label.add_css_class("difficulty-label")
-            
+
             caption_label = Gtk.Label(label=caption)
             caption_label.add_css_class("difficulty-caption")
-            
+
             note_label = Gtk.Label(label=note)
             note_label.add_css_class("difficulty-note")
             note_label.set_wrap(True)
             note_label.set_justify(Gtk.Justification.CENTER)
-            note_label.set_max_width_chars(16)
+            note_label.set_max_width_chars(12)
             note_label.set_wrap_mode(Gtk.WrapMode.WORD)
-            
+
             tile.append(label)
             tile.append(caption_label)
             tile.append(note_label)
-            
-            # Make clickable
+
             gesture = Gtk.GestureClick()
             gesture.connect("released", lambda g, n, x, y, i=idx: self._select_difficulty(i))
             tile.add_controller(gesture)
-            
+
             difficulty_strip.append(tile)
             self.difficulty_tiles.append(tile)
-        
-        toddler_column.append(difficulty_strip)
-        buttons.append(toddler_column)
-        
-        # Arcade button
+
+        face.append(difficulty_strip)
+        toddler_group.append(face)
+        buttons.append(toddler_group)
+
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+        right.set_size_request(312, 608)
+        right.set_hexpand(False)
+        right.set_vexpand(True)
+        self.home_right_column = right
+
         self.arcade_button_box = self._mode_button(
             "Arcade",
-            "Letter Invaders",
+            "Letter games",
             "arcade-mode",
             lambda *_args: self.show_arcade(),
+            picture_path=home_icon_path("icon_arcade"),
+            picture_size=(220, 112),
         )
-        buttons.append(self.arcade_button_box)
+        self.arcade_button_box.set_size_request(312, 376)
+        self.arcade_button_box.set_vexpand(True)
+        right.append(self.arcade_button_box)
 
         self.password_button_box = self._mode_button(
             "Login",
-            "Student ID and password",
+            "Student ID and\npassword",
             "password-mode",
             lambda *_args: self.show_password_practice(),
+            picture_path=home_icon_path("icon_login"),
+            picture_size=(113, 84),
+            horizontal=True,
+            wrap_subtitle=True,
         )
+        self.password_button_box.set_size_request(312, 212)
+        self.password_button_box.set_vexpand(False)
         self.password_button_box.set_visible(False)
-        buttons.append(self.password_button_box)
-        
-        modes_container.append(buttons)
-        
-        page.append(AppMark(112))
-        page.append(title)
-        page.append(subtitle)
-        page.append(modes_container)
-        
+        right.append(self.password_button_box)
+        buttons.append(right)
+
+        page.append(header)
+        page.append(buttons)
+
         self._update_home_selection()
         return page
     
@@ -2515,13 +2647,11 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.practice_available = kids_password.has_login(profile_id)
         if hasattr(self, "password_button_box"):
             self.password_button_box.set_visible(self.practice_available)
-        if hasattr(self, "home_mode_buttons"):
-            if self.practice_available:
-                self.home_mode_buttons.add_css_class("compact")
-                self.home_mode_buttons.set_spacing(16)
-            else:
-                self.home_mode_buttons.remove_css_class("compact")
-                self.home_mode_buttons.set_spacing(32)
+        if hasattr(self, "arcade_button_box"):
+            # With Login hidden, Arcade fills the right column.
+            self.arcade_button_box.set_size_request(
+                312, 376 if self.practice_available else 608
+            )
         if self.selected_mode >= self._home_mode_count():
             self.selected_mode = 1
 
@@ -2896,6 +3026,10 @@ class KidsWindow(Gtk.ApplicationWindow):
             rename_btn = Gtk.Button(label="Rename")
             rename_btn.connect("clicked", lambda *_, i=index: self._rename_profile_dialog(i))
             buttons.append(rename_btn)
+
+            reset_btn = Gtk.Button(label="Reset stats")
+            reset_btn.connect("clicked", lambda *_, i=index: self._reset_stats_dialog(i))
+            buttons.append(reset_btn)
             
             # Delete button (not for last profile)
             if len(self.profiles) > 1:
@@ -2972,6 +3106,62 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._populate_profiles_list()
         self._load_password_form()
         self._refresh_practice_offer()
+
+    def _reset_stats_dialog(self, index):
+        """Ask before clearing one profile's stars and login practice progress."""
+        if index < 0 or index >= len(self.profiles):
+            return
+        profile = self.profiles[index]
+        dialog = Gtk.Window()
+        dialog.set_transient_for(self)
+        dialog.set_modal(True)
+        dialog.set_title("Reset stats")
+        dialog.set_default_size(460, 180)
+        self.reset_stats_dialog = dialog
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(16)
+        box.set_margin_bottom(16)
+        box.set_margin_start(16)
+        box.set_margin_end(16)
+
+        label = Gtk.Label(
+            label=(
+                f"Reset stats for {profile.name}? Stars and login practice "
+                "progress go back to the start. The name, theme, difficulty, "
+                "student ID, and password stay."
+            )
+        )
+        label.set_wrap(True)
+        label.set_justify(Gtk.Justification.CENTER)
+        label.set_max_width_chars(42)
+
+        buttons = Gtk.Box(spacing=8)
+        buttons.set_halign(Gtk.Align.CENTER)
+        cancel_btn = Gtk.Button(label="Cancel")
+        reset_btn = Gtk.Button(label="Reset stats")
+        self.reset_stats_cancel = cancel_btn
+        self.reset_stats_confirm = reset_btn
+
+        def do_reset(*_):
+            kids_profiles.reset_stats(self.profiles[index])
+            kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+            if index == self.active_profile_index:
+                self.active_profile = self.profiles[index]
+                self._update_star_count()
+            self._populate_profiles_list()
+            dialog.close()
+
+        cancel_btn.connect("clicked", lambda *_: dialog.close())
+        reset_btn.connect("clicked", do_reset)
+        buttons.append(cancel_btn)
+        buttons.append(reset_btn)
+        box.append(label)
+        box.append(buttons)
+        dialog.set_child(box)
+        dialog.set_default_widget(cancel_btn)
+        dialog.present()
+        cancel_btn.grab_focus()
 
     def _rename_profile_dialog(self, index):
         """Rename a profile."""
@@ -3602,6 +3792,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                     # Toggle between mode button and difficulty strip
                     self.home_focus = "difficulty" if self.home_focus == "mode" else "mode"
                     self._update_home_selection()
+                elif self.practice_available and self.home_focus == "mode":
+                    # Arcade sits above Login on the right.
+                    if keyval == Gdk.KEY_Down and self.selected_mode == 2:
+                        self.selected_mode = 3
+                        self._update_home_selection()
+                    elif keyval == Gdk.KEY_Up and self.selected_mode == 3:
+                        self.selected_mode = 2
+                        self._update_home_selection()
                 return True
             elif keyval == Gdk.KEY_space or keyval in RETURN_KEYS:
                 # Activate selected mode

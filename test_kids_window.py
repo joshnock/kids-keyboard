@@ -1218,6 +1218,47 @@ def main_profiles():
                 win._delete_profile(new_idx)
                 if len(win.profiles) != initial_count:
                     raise RuntimeError(f"Should be back to {initial_count} profiles, got {len(win.profiles)}")
+
+                # Reset stats asks first, with Cancel focused, then clears progress.
+                profile = win.active_profile
+                profile.completed_words = 8
+                profile.word_stats = {"cat": {"attempts": 2}}
+                profile.password_stage = 2
+                profile.password_streak = 3
+                profile.password_best = 4
+                profile.username_stage = 1
+                profile.username_streak = 2
+                profile.username_best = 5
+                kept = (profile.name, profile.id, profile.theme, profile.difficulty)
+                kids_profiles.save_profiles(win.profiles, win.active_profile_index)
+                win.show_settings()
+                win._reset_stats_dialog(win.active_profile_index)
+                pump(0.2)
+                focus = win.reset_stats_dialog.get_focus()
+                if focus is not win.reset_stats_cancel:
+                    raise RuntimeError("reset confirmation did not focus Cancel")
+                win.reset_stats_cancel.emit("clicked")
+                pump(0.1)
+                if win.active_profile.completed_words != 8:
+                    raise RuntimeError("Cancel cleared the stars")
+                win._reset_stats_dialog(win.active_profile_index)
+                pump(0.2)
+                win.reset_stats_confirm.emit("clicked")
+                pump(0.1)
+                profile = win.active_profile
+                if (
+                    profile.completed_words
+                    or profile.word_stats
+                    or profile.password_stage
+                    or profile.password_streak
+                    or profile.password_best
+                    or profile.username_stage
+                    or profile.username_streak
+                    or profile.username_best
+                ):
+                    raise RuntimeError("Reset stats left practice progress behind")
+                if (profile.name, profile.id, profile.theme, profile.difficulty) != kept:
+                    raise RuntimeError("Reset stats changed the profile identity")
                 
                 # Test 6: Stars incrementing
                 win.show_toddler()
@@ -1316,6 +1357,43 @@ def main_difficulty():
                         f"Window {win_width}x{win_height} exceeds 1280x800 screen on modes screen"
                     )
                 
+                # Home cards follow the 1280x800 mockup when Login is hidden.
+                win.fullscreen = lambda: None
+                win.set_default_size(1280, 800)
+                win.present()
+                for _attempt in range(20):
+                    pump(0.1)
+                    ok, bounds = win.infant_button_box.compute_bounds(win)
+                    if ok and bounds.size.width >= 250:
+                        break
+                def _box(widget):
+                    ok, bounds = widget.compute_bounds(win)
+                    if not ok:
+                        raise RuntimeError("home card has no bounds")
+                    return bounds
+                infant = _box(win.infant_button_box)
+                toddler = _box(win.toddler_group)
+                arcade = _box(win.arcade_button_box)
+                if not (250 <= infant.size.width <= 290):
+                    raise RuntimeError(f"Infant card width {infant.size.width}")
+                if not (520 <= toddler.size.width <= 580):
+                    raise RuntimeError(f"Toddler card width {toddler.size.width}")
+                if win.password_button_box.get_visible():
+                    raise RuntimeError("Login showed before a student ID or password was saved")
+                if arcade.size.height < 560:
+                    raise RuntimeError(f"Arcade did not fill the right column, height {arcade.size.height}")
+                tile = _box(win.difficulty_tiles[0])
+                if not (140 <= tile.size.width <= 170 and 135 <= tile.size.height <= 165):
+                    raise RuntimeError(
+                        f"difficulty tile {tile.size.width}x{tile.size.height}"
+                    )
+                tile_parent = win.difficulty_tiles[0].get_parent()
+                if (
+                    tile_parent is None
+                    or tile_parent.get_parent() is not win.toddler_button_box.get_parent()
+                ):
+                    raise RuntimeError("Toddler button and difficulty strip are not siblings")
+
                 # Check difficulty tiles are present
                 if len(win.difficulty_tiles) != 3:
                     raise RuntimeError(f"Should have 3 difficulty tiles, got {len(win.difficulty_tiles)}")
@@ -2116,6 +2194,21 @@ def main_password():
                     raise RuntimeError(f"expected home, got {win.mode}")
                 if not win.password_button_box.get_visible():
                     raise RuntimeError("practice was not offered after save")
+                win.selected_mode = 2
+                win.home_focus = "mode"
+                win._update_home_selection()
+                press(win, Gdk.KEY_Down, 116)
+                release(win, Gdk.KEY_Down, 116)
+                if win.selected_mode != 3:
+                    raise RuntimeError(
+                        f"Down from Arcade should select Login, got {win.selected_mode}"
+                    )
+                press(win, Gdk.KEY_Up, 111)
+                release(win, Gdk.KEY_Up, 111)
+                if win.selected_mode != 2:
+                    raise RuntimeError(
+                        f"Up from Login should select Arcade, got {win.selected_mode}"
+                    )
                 win.show_password_practice()
                 if win.mode != "password" or win.practice is None:
                     raise RuntimeError("practice did not start")

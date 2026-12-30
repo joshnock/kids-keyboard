@@ -291,6 +291,73 @@ class ProfileTests(unittest.TestCase):
         kids_profiles.set_difficulty(profiles, 0, "invalid")
         self.assertEqual(profiles[0].difficulty, "beginner")
     
+    def test_reset_stats_clears_progress_and_keeps_identity(self):
+        """Reset clears stars and login practice, and keeps the rest of the profile."""
+        profile = kids_profiles.Profile(
+            "Alice",
+            theme="80s",
+            completed_words=12,
+            word_stats={"cat": {"attempts": 3}},
+            difficulty="advanced",
+            profile_id="keep-this-id",
+            password_stage=2,
+            password_streak=4,
+            password_best=7,
+            username_stage=1,
+            username_streak=3,
+            username_best=5,
+        )
+        kids_profiles.reset_stats(profile)
+        self.assertEqual(profile.completed_words, 0)
+        self.assertEqual(profile.word_stats, {})
+        self.assertEqual(profile.password_stage, 0)
+        self.assertEqual(profile.password_streak, 0)
+        self.assertEqual(profile.password_best, 0)
+        self.assertEqual(profile.username_stage, 0)
+        self.assertEqual(profile.username_streak, 0)
+        self.assertEqual(profile.username_best, 0)
+        self.assertEqual(profile.name, "Alice")
+        self.assertEqual(profile.id, "keep-this-id")
+        self.assertEqual(profile.theme, "80s")
+        self.assertEqual(profile.difficulty, "advanced")
+
+    def test_reset_stats_persists_and_leaves_other_profiles(self):
+        """A saved reset stays cleared, and the other profile is unchanged."""
+        profiles = [
+            kids_profiles.Profile(
+                "Alice",
+                theme="simple",
+                completed_words=9,
+                word_stats={"sun": {"attempts": 1}},
+                difficulty="medium",
+                password_stage=2,
+                username_best=4,
+            ),
+            kids_profiles.Profile(
+                "Bob",
+                theme="pixel",
+                completed_words=3,
+                difficulty="beginner",
+                password_best=2,
+            ),
+        ]
+        kids_profiles.reset_stats(profiles[0])
+        kids_profiles.save_profiles(profiles, 0)
+        loaded, _index = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].completed_words, 0)
+        self.assertEqual(loaded[0].word_stats, {})
+        self.assertEqual(loaded[0].password_stage, 0)
+        self.assertEqual(loaded[0].username_best, 0)
+        self.assertEqual(loaded[0].name, "Alice")
+        self.assertEqual(loaded[0].theme, "simple")
+        self.assertEqual(loaded[0].difficulty, "medium")
+        self.assertEqual(loaded[1].completed_words, 3)
+        self.assertEqual(loaded[1].password_best, 2)
+        self.assertEqual(loaded[1].theme, "pixel")
+
+    def test_reset_stats_ignores_missing_profile(self):
+        kids_profiles.reset_stats(None)
+
     def test_difficulty_separate_per_profile(self):
         """Each profile has its own difficulty setting."""
         profiles = [
