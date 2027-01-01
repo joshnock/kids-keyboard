@@ -837,6 +837,10 @@ def main_toddler():
         win.speaker = HoldSpeaker()
         win.speaker.warm = lambda: None
         try:
+            # Earlier CI steps share this data directory and may have saved
+            # word progress. Reset so this check starts as a new Apprentice.
+            kids_profiles.reset_stats(win.active_profile)
+            kids_profiles.save_profiles(win.profiles, win.active_profile_index)
             win.show_toddler()
             welcome = kids_practice.apprentice_induction_message()
             if not win._induction_pending or not win.rank_celebration.get_visible():
