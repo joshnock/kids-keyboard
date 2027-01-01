@@ -239,6 +239,152 @@ class DisplayLettersTests(unittest.TestCase):
         result_m = display_letters("a", "medium", rng)
         self.assertEqual(result_m, ["a"])
 
+    def test_scheduler_chooses_the_next_word(self):
+        picks = iter(["dog", "cat"])
+        lesson = ToddlerLesson(["cat"], lambda words: None, next_word=lambda finished: next(picks))
+        for ch in "cat":
+            lesson.type_char(ch)
+        lesson.advance()
+        self.assertEqual(lesson.word, "dog")
+
+
+class PracticeTests(unittest.TestCase):
+    def test_tiers_cover_the_word_list(self):
+        import kids_practice
+
+        seen = []
+        for _name, words in kids_practice.TIERS:
+            self.assertTrue(words)
+            seen.extend(words)
+        self.assertEqual(sorted(seen), sorted(WORDS))
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertEqual(kids_practice.unlocked_words(1), kids_practice.tier_words(1))
+        self.assertEqual(
+            kids_practice.unlocked_words(2),
+            kids_practice.tier_words(1) + kids_practice.tier_words(2),
+        )
+        self.assertEqual(kids_practice.clamp_tier(None), 1)
+        self.assertEqual(kids_practice.clamp_tier("nope"), 1)
+        self.assertEqual(kids_practice.clamp_tier(99), 1)
+
+    def test_fast_clean_finish_moves_up_and_slow_or_mistaken_moves_back(self):
+        import kids_practice
+
+        stats = {}
+        stats = kids_practice.record_completion(stats, "cat", 3000, 0, 1, 10)
+        self.assertEqual(stats["cat"]["box"], 1)
+        self.assertEqual(stats["cat"]["attempts"], 1)
+        self.assertAlmostEqual(stats["cat"]["ms_per_letter"], 1000.0)
+        self.assertEqual(stats["cat"]["mistakes"], 0)
+        self.assertEqual(stats["cat"]["due"], 1 + kids_practice.BOX_INTERVALS[1])
+        self.assertEqual(stats["cat"]["last_seen"], 10)
+
+        stats = kids_practice.record_completion(stats, "cat", 3000, 0, 2, 11)
+        self.assertEqual(stats["cat"]["box"], 2)
+
+        slow_ms = (kids_practice.FAST_MS_PER_LETTER + 1) * 3
+        stats = kids_practice.record_completion(stats, "cat", slow_ms, 0, 3, 12)
+        self.assertEqual(stats["cat"]["box"], 1)
+        self.assertGreater(stats["cat"]["ms_per_letter"], 1000.0)
+
+        stats = kids_practice.record_completion(stats, "cat", 3000, 2, 4, 13)
+        self.assertEqual(stats["cat"]["box"], 0)
+        self.assertEqual(stats["cat"]["mistakes"], 2)
+
+    def test_known_box_stops_at_the_top(self):
+        import kids_practice
+
+        stats = {}
+        for step in range(1, 6):
+            stats = kids_practice.record_completion(stats, "sun", 900, 0, step, step)
+        self.assertEqual(stats["sun"]["box"], kids_practice.MAX_BOX)
+        self.assertGreaterEqual(stats["sun"]["box"], kids_practice.KNOWN_BOX)
+
+    def test_same_seed_picks_the_same_word(self):
+        import random
+        import kids_practice
+
+        words = kids_practice.tier_words(1)
+        stats = {
+            "cat": kids_practice.normalize_entry({"attempts": 4, "box": 0, "due": 0}),
+            "dog": kids_practice.normalize_entry(
+                {"attempts": 4, "box": kids_practice.KNOWN_BOX, "due": 50}
+            ),
+        }
+        first = kids_practice.pick_word(words, stats, 3, random.Random(7))
+        second = kids_practice.pick_word(words, stats, 3, random.Random(7))
+        self.assertEqual(first, second)
+
+    def test_weaker_words_come_up_more_and_known_words_still_appear(self):
+        import random
+        import kids_practice
+
+        words = ("cat", "dog", "sun")
+        stats = {
+            "cat": kids_practice.normalize_entry({"attempts": 3, "box": 0, "due": 0}),
+            "dog": kids_practice.normalize_entry(
+                {"attempts": 6, "box": kids_practice.KNOWN_BOX, "due": 100}
+            ),
+            "sun": kids_practice.normalize_entry(
+                {"attempts": 6, "box": kids_practice.KNOWN_BOX, "due": 100}
+            ),
+        }
+        rng = random.Random(11)
+        counts = {"cat": 0, "dog": 0, "sun": 0}
+        for _ in range(400):
+            counts[kids_practice.pick_word(words, stats, 4, rng)] += 1
+        self.assertGreater(counts["cat"], counts["dog"])
+        self.assertGreater(counts["cat"], counts["sun"])
+        self.assertGreater(counts["dog"] + counts["sun"], 0)
+
+    def test_pick_avoids_the_word_just_finished(self):
+        import random
+        import kids_practice
+
+        words = ("cat", "dog")
+        rng = random.Random(3)
+        for _ in range(30):
+            picked = kids_practice.pick_word(words, {}, 0, rng, avoid="cat")
+            self.assertEqual(picked, "dog")
+
+    def test_tier_unlocks_when_most_words_are_known(self):
+        import kids_practice
+
+        class Profile:
+            word_tier = 1
+            word_stats = {}
+
+        words = kids_practice.tier_words(1)
+        need = 0
+        while need / len(words) < kids_practice.TIER_UNLOCK_RATIO:
+            need += 1
+        profile = Profile()
+        profile.word_stats = {
+            word: kids_practice.normalize_entry(
+                {"attempts": 3, "box": kids_practice.KNOWN_BOX}
+            )
+            for word in words[: need - 1]
+        }
+        self.assertFalse(kids_practice.maybe_unlock_tier(profile))
+        self.assertEqual(profile.word_tier, 1)
+
+        profile.word_stats[words[need - 1]] = kids_practice.normalize_entry(
+            {"attempts": 3, "box": kids_practice.KNOWN_BOX}
+        )
+        self.assertTrue(kids_practice.maybe_unlock_tier(profile))
+        self.assertEqual(profile.word_tier, 2)
+        self.assertIn("duck", kids_practice.unlocked_words(profile.word_tier))
+
+        profile.word_tier = kids_practice.TIER_COUNT
+        profile.word_stats = {
+            word: kids_practice.normalize_entry(
+                {"attempts": 3, "box": kids_practice.KNOWN_BOX}
+            )
+            for word in kids_practice.tier_words(kids_practice.TIER_COUNT)
+        }
+        self.assertFalse(kids_practice.maybe_unlock_tier(profile))
+        self.assertEqual(profile.word_tier, kids_practice.TIER_COUNT)
+
 
 if __name__ == "__main__":
     unittest.main()

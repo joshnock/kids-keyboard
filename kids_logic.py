@@ -240,8 +240,9 @@ class ExitChord:
 class ToddlerLesson:
     """One word at a time. Only the next letter counts."""
 
-    def __init__(self, words, shuffle):
+    def __init__(self, words, shuffle, next_word=None):
         self._shuffle = shuffle
+        self._next_word = next_word
         self.queue = list(words)
         if not self.queue:
             raise ValueError("need at least one word")
@@ -281,6 +282,10 @@ class ToddlerLesson:
         finished = self.word
         self.finished = False
         self.pos = 0
+        if self._next_word is not None:
+            self.queue = [self._next_word(finished)]
+            self.word_index = 0
+            return
         self.word_index += 1
         if self.word_index < len(self.queue):
             return

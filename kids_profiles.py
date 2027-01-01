@@ -1,8 +1,8 @@
 """Child profiles with themes and gamification stats.
 
 Profiles are stored in $XDG_DATA_HOME/kids-typing/profiles.json.
-Each profile has a name, theme, completed word count, and a slot for
-future word_stats (spaced repetition practice data).
+Each profile has a name, theme, completed word count, a word tier, and
+spaced-practice records in word_stats.
 """
 
 import json
@@ -11,6 +11,8 @@ import sys
 import tempfile
 import uuid
 from pathlib import Path
+
+import kids_practice
 
 
 THEMES = ("simple", "80s", "90s", "pixel")
@@ -36,13 +38,19 @@ class Profile:
         username_stage=0,
         username_streak=0,
         username_best=0,
+        word_tier=1,
+        practice_count=0,
     ):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
         self.completed_words = completed_words
-        # word_stats slot for future spaced repetition:
-        # {"word": {"attempts": N, "avg_ms_per_letter": float, "last_seen": timestamp}}
-        self.word_stats = word_stats or {}
+        # Spaced practice records, normalized so old shapes still load.
+        self.word_stats = kids_practice.normalize_word_stats(word_stats)
+        self.word_tier = kids_practice.clamp_tier(word_tier)
+        try:
+            self.practice_count = max(0, int(practice_count))
+        except (TypeError, ValueError):
+            self.practice_count = 0
         # Difficulty level for toddler mode
         self.difficulty = difficulty if difficulty in DIFFICULTIES else DEFAULT_DIFFICULTY
         self.id = profile_id or uuid.uuid4().hex
@@ -67,6 +75,8 @@ class Profile:
             "username_stage": self.username_stage,
             "username_streak": self.username_streak,
             "username_best": self.username_best,
+            "word_tier": self.word_tier,
+            "practice_count": self.practice_count,
         }
     
     @classmethod
@@ -95,6 +105,8 @@ class Profile:
             username_stage=data.get("username_stage", 0),
             username_streak=data.get("username_streak", 0),
             username_best=data.get("username_best", 0),
+            word_tier=data.get("word_tier", 1),
+            practice_count=data.get("practice_count", 0),
         )
 
 
@@ -341,5 +353,7 @@ def reset_stats(profile):
         return
     profile.completed_words = 0
     profile.word_stats = {}
+    profile.word_tier = 1
+    profile.practice_count = 0
     clear_password_progress(profile)
     clear_username_progress(profile)

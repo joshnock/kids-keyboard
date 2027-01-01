@@ -80,7 +80,7 @@ If a Grok clip for that letter is missing, infant mode falls back to espeak-ng, 
 
 ### Toddler mode
 
-The lesson is one word at a time, drawn from forty short words and shuffled each visit:
+The lesson is one word at a time, drawn from forty short words. A new profile starts on tier 1. Words the child finds hard come back more often, and a known word still shows up now and then. When most of the current tier is known, the next tier unlocks and the app says **New words unlocked!** Letter case still follows Beginner, Medium, and Advanced.
 
 `cat` `dog` `sun` `mom` `dad` `bus` `hat` `pig` `cup` `red` `bed` `box` `fox` `hen` `jam` `kid` `log` `map` `nut` `pen` `rat` `top` `cow` `bee` `egg` `ball` `duck` `fish` `frog` `milk` `book` `star` `tree` `bird` `cake` `door` `hand` `home` `moon` `shoe`
 
@@ -261,11 +261,12 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | --- | --- |
 | `kids_typing.py` | The window: modes, the loading page, toddler keys, the hint keyboard, and key handling |
 | `kids_logic.py` | The word list, what text a letter should speak, and the parent chord |
+| `kids_practice.py` | Toddler word tiers and the spaced practice that picks the next word |
 | `kids_voice.py` | The voice roster, the xAI download, the mp3 cache, and the keyring |
 | `kids_mix.py` | Decode, mix, and the one playback stream. Also the rule that a toddler word is not spoken until every required clip is in memory |
 | `kids_ring.py` | The donut that fills while the exit chord is held |
 | `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
-| `kids_profiles.py` | Profiles, themes, and the saved difficulty |
+| `kids_profiles.py` | Profiles, themes, the saved difficulty, and each profile's word tier |
 | `kids_password.py` | Keyring storage and the username and password practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
 
@@ -318,12 +319,13 @@ Behind the parent chord (Shift + Ctrl + Command + Return), the **Profiles** tab 
 - Create new profiles with custom names
 - Rename existing profiles
 - Delete profiles (the last profile cannot be deleted)
-- Reset stats for one profile, after a confirmation. This clears stars and login practice progress. The name, theme, difficulty, student ID, and password stay.
+- Each profile shows its current word tier.
+- Reset stats for one profile, after a confirmation. This clears stars, word practice, the word tier, and login practice progress. The name, theme, difficulty, student ID, and password stay.
 - Change the active profile's theme
 
 ### Gamification
 
-Toddler mode tracks each completed word and shows a small star count in the corner. Every 10 words, a brief celebration appears (🎉 Amazing! 🎉) with no negative feedback for mistakes or slow typing.
+Toddler mode tracks each completed word and shows a small star count in the corner. Every 10 words, a brief celebration appears (🎉 Amazing! 🎉). Unlocking a word tier shows **New words unlocked!** Mistakes and slow typing are not shown as a score. They only bring that word back sooner.
 
 ## Later
 

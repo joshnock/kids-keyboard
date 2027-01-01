@@ -1223,6 +1223,8 @@ def main_profiles():
                 profile = win.active_profile
                 profile.completed_words = 8
                 profile.word_stats = {"cat": {"attempts": 2}}
+                profile.word_tier = 2
+                profile.practice_count = 8
                 profile.password_stage = 2
                 profile.password_streak = 3
                 profile.password_best = 4
@@ -1249,6 +1251,8 @@ def main_profiles():
                 if (
                     profile.completed_words
                     or profile.word_stats
+                    or profile.word_tier != 1
+                    or profile.practice_count
                     or profile.password_stage
                     or profile.password_streak
                     or profile.password_best
