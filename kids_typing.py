@@ -3603,8 +3603,10 @@ class KidsWindow(Gtk.ApplicationWindow):
     def _word_heard(self):
         self.hearing_word = False
         if self.mode == "toddler" and self.lesson is not None:
-            self._word_started_at = time.monotonic()
-            self._word_mistakes = 0
+            # Space replays the same word. Keep the first start time and the
+            # mistakes already counted for this attempt.
+            if self._word_started_at is None:
+                self._word_started_at = time.monotonic()
             self._render_toddler()
 
     def _pick_practice_word(self, finished):
@@ -3725,9 +3727,11 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._show_tier_unlock()
             elif self.active_profile.completed_words % 10 == 0:
                 self._show_celebration()
-            
+
             self._cancel_advance()
-            self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_word)
+            # The unlock line has to finish before the next word starts talking.
+            if not unlocked:
+                self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_word)
 
     def _show_celebration(self):
         """Show brief celebration for milestone."""
@@ -3748,10 +3752,17 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         self.celebration.set_text("New words unlocked!")
         self.celebration.set_visible(True)
-        self.speaker.say("New words unlocked!")
+        self.speaker.say("New words unlocked!", on_done=self._unlock_spoken)
         if self.celebration_timer:
             GLib.source_remove(self.celebration_timer)
         self.celebration_timer = GLib.timeout_add(2000, self._hide_celebration)
+
+    def _unlock_spoken(self):
+        """Move on only after the unlock line has finished or failed silently."""
+        if self.mode != "toddler" or self.lesson is None or not self.lesson.finished:
+            return
+        self._cancel_advance()
+        self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_word)
 
     def _hide_celebration(self):
         """Hide celebration message."""

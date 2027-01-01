@@ -941,6 +941,18 @@ def main_toddler():
                 release(win, keyval, keycode)
             if win.mode != "toddler":
                 raise RuntimeError("releasing an unfinished chord left toddler mode")
+            started = win._word_started_at
+            wrong = "z" if word[0] != "z" else "q"
+            press(win, letter_key(wrong), 220)
+            release(win, letter_key(wrong), 220)
+            if win._word_mistakes != 1 or started is None or win.lesson.pos != 0:
+                raise RuntimeError("a wrong key was not counted for this word")
+            press(win, Gdk.KEY_space, 65)
+            release(win, Gdk.KEY_space, 65)
+            speaker.on_letters_done()
+            speaker.finish()
+            if win._word_mistakes != 1 or win._word_started_at != started:
+                raise RuntimeError("replaying the word reset the attempt")
             press(win, letter_key(word[0]), 300)
             if win.lesson.pos != 1:
                 raise RuntimeError("the letter did not count after space")
@@ -950,7 +962,7 @@ def main_toddler():
             press(win, Gdk.KEY_space, 65)
             if win.hint_key.get_visible():
                 raise RuntimeError("the hint showed before a second")
-            if speaker.picks != 4 or len(speaker.warmed) != 4:
+            if speaker.picks != 5 or len(speaker.warmed) != 5:
                 raise RuntimeError(
                     f"space did not say the word {speaker.picks} {len(speaker.warmed)}"
                 )
@@ -979,7 +991,7 @@ def main_toddler():
                         speaker.voices != voices_before
                         or speaker.said != said_before
                         or len(speaker.warmed) != warmed_before
-                        or speaker.picks != 4
+                        or speaker.picks != 5
                     ):
                         raise RuntimeError("releasing space said the word again")
                 except Exception as exc:
