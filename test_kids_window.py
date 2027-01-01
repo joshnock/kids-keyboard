@@ -1235,6 +1235,7 @@ def main_profiles():
                 profile = win.active_profile
                 profile.completed_words = 8
                 profile.word_stats = {"cat": {"attempts": 2}}
+                profile.word_level = 8
                 profile.word_tier = 2
                 profile.practice_count = 8
                 profile.password_stage = 2
@@ -1263,6 +1264,7 @@ def main_profiles():
                 if (
                     profile.completed_words
                     or profile.word_stats
+                    or profile.word_level != 1
                     or profile.word_tier != 1
                     or profile.practice_count
                     or profile.password_stage
@@ -1315,6 +1317,60 @@ def main_profiles():
                 # Celebration should be visible
                 if not win.celebration.get_visible():
                     raise RuntimeError("Celebration should be visible at milestone")
+
+                # Unlock waits for the finished word, then for the level line.
+                import kids_practice
+
+                pool = kids_practice.unlocked_words(1)
+                target = pool[-1]
+                stats = {
+                    word: kids_practice.normalize_entry(
+                        {"attempts": 3, "box": kids_practice.KNOWN_BOX, "due": 99}
+                    )
+                    for word in pool[:-1]
+                }
+                stats[target] = kids_practice.normalize_entry(
+                    {"attempts": 2, "box": kids_practice.KNOWN_BOX - 1, "due": 0}
+                )
+                win.active_profile.word_stats = stats
+                win.active_profile.word_level = 1
+                win.active_profile.word_tier = 1
+                win.celebration.set_visible(False)
+                win._cancel_advance()
+                win.lesson = win.lesson.__class__(
+                    [target],
+                    lambda items: None,
+                    next_word=win._pick_practice_word,
+                )
+                win._announce_word()
+                win.speaker.finish()
+                for ch in target:
+                    tap(win, letter_key(ch), 300 + ord(ch))
+                if win.active_profile.word_level != 2:
+                    raise RuntimeError(
+                        f"level stayed {win.active_profile.word_level}"
+                    )
+                if win.celebration.get_visible():
+                    raise RuntimeError("unlock banner appeared before the word finished speaking")
+                if win.lesson.word != target or not win.lesson.finished:
+                    raise RuntimeError("unlock advanced before the word finished speaking")
+                win.speaker.finish()
+                if win.celebration.get_text() != "Wordsmith Level 2! New words unlocked!":
+                    raise RuntimeError(win.celebration.get_text())
+                if not win.celebration.get_visible():
+                    raise RuntimeError("unlock banner stayed hidden")
+                if "Wordsmith Level 2! New words unlocked!" not in win.speaker.said:
+                    raise RuntimeError(f"unlock was not spoken: {win.speaker.said}")
+                if win.lesson.word != target:
+                    raise RuntimeError("unlock advanced before the level line finished")
+                # finish() is the same callback silent playback uses.
+                win.speaker.finish()
+                pump(1.8)
+                if win.lesson.word == target:
+                    raise RuntimeError("unlock did not advance after the level line")
+                loaded, _index = kids_profiles.load_profiles()
+                if loaded[win.active_profile_index].word_level != 2:
+                    raise RuntimeError("unlocked level was not saved")
                 
                 failed["v"] = ""
                 print("PROFILES_OK", flush=True)

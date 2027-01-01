@@ -249,23 +249,41 @@ class DisplayLettersTests(unittest.TestCase):
 
 
 class PracticeTests(unittest.TestCase):
-    def test_tiers_cover_the_word_list(self):
+    def test_levels_cover_the_word_list_in_tier_order(self):
         import kids_practice
 
-        seen = []
+        tier_seen = []
         for _name, words in kids_practice.TIERS:
             self.assertTrue(words)
-            seen.extend(words)
-        self.assertEqual(sorted(seen), sorted(WORDS))
-        self.assertEqual(len(seen), len(set(seen)))
-        self.assertEqual(kids_practice.unlocked_words(1), kids_practice.tier_words(1))
+            tier_seen.extend(words)
+        self.assertEqual(sorted(tier_seen), sorted(WORDS))
+
+        level_seen = []
+        for words in kids_practice.LEVELS:
+            self.assertGreaterEqual(len(words), 3)
+            self.assertLessEqual(len(words), 5)
+            level_seen.extend(words)
+        self.assertEqual(level_seen, tier_seen)
+        self.assertEqual(kids_practice.unlocked_words(1), kids_practice.level_words(1))
         self.assertEqual(
             kids_practice.unlocked_words(2),
-            kids_practice.tier_words(1) + kids_practice.tier_words(2),
+            kids_practice.level_words(1) + kids_practice.level_words(2),
         )
-        self.assertEqual(kids_practice.clamp_tier(None), 1)
-        self.assertEqual(kids_practice.clamp_tier("nope"), 1)
-        self.assertEqual(kids_practice.clamp_tier(99), 1)
+        self.assertEqual(kids_practice.clamp_level(None), 1)
+        self.assertEqual(kids_practice.clamp_level("nope"), 1)
+        self.assertEqual(kids_practice.clamp_level(99), 1)
+        self.assertEqual(kids_practice.rank_name(1), "Apprentice")
+        self.assertEqual(kids_practice.rank_name(10), "Apprentice")
+        self.assertEqual(kids_practice.rank_name(11), "Journeyman")
+        self.assertEqual(kids_practice.level_label(1), "Wordsmith Level 1, Apprentice")
+        self.assertEqual(
+            kids_practice.level_unlock_message(4),
+            "Wordsmith Level 4! New words unlocked!",
+        )
+        self.assertEqual(
+            kids_practice.rank_unlock_message(11),
+            "You're a Journeyman Wordsmith!",
+        )
 
     def test_fast_clean_finish_moves_up_and_slow_or_mistaken_moves_back(self):
         import kids_practice
@@ -304,7 +322,7 @@ class PracticeTests(unittest.TestCase):
         import random
         import kids_practice
 
-        words = kids_practice.tier_words(1)
+        words = kids_practice.unlocked_words(1)
         stats = {
             "cat": kids_practice.normalize_entry({"attempts": 4, "box": 0, "due": 0}),
             "dog": kids_practice.normalize_entry(
@@ -347,16 +365,17 @@ class PracticeTests(unittest.TestCase):
             picked = kids_practice.pick_word(words, {}, 0, rng, avoid="cat")
             self.assertEqual(picked, "dog")
 
-    def test_tier_unlocks_when_most_words_are_known(self):
+    def test_level_unlocks_when_the_current_pool_is_known(self):
         import kids_practice
 
         class Profile:
+            word_level = 1
             word_tier = 1
             word_stats = {}
 
-        words = kids_practice.tier_words(1)
+        words = kids_practice.unlocked_words(1)
         need = 0
-        while need / len(words) < kids_practice.TIER_UNLOCK_RATIO:
+        while need / len(words) < kids_practice.LEVEL_UNLOCK_RATIO:
             need += 1
         profile = Profile()
         profile.word_stats = {
@@ -365,25 +384,39 @@ class PracticeTests(unittest.TestCase):
             )
             for word in words[: need - 1]
         }
-        self.assertFalse(kids_practice.maybe_unlock_tier(profile))
-        self.assertEqual(profile.word_tier, 1)
+        self.assertIsNone(kids_practice.maybe_unlock_level(profile))
+        self.assertEqual(profile.word_level, 1)
 
         profile.word_stats[words[need - 1]] = kids_practice.normalize_entry(
             {"attempts": 3, "box": kids_practice.KNOWN_BOX}
         )
-        self.assertTrue(kids_practice.maybe_unlock_tier(profile))
-        self.assertEqual(profile.word_tier, 2)
-        self.assertIn("duck", kids_practice.unlocked_words(profile.word_tier))
+        unlocked = kids_practice.maybe_unlock_level(profile)
+        self.assertEqual(unlocked["level"], 2)
+        self.assertFalse(unlocked["rank_changed"])
+        self.assertEqual(profile.word_level, 2)
+        self.assertIn("mom", kids_practice.unlocked_words(profile.word_level))
 
-        profile.word_tier = kids_practice.TIER_COUNT
+        profile.word_level = 10
         profile.word_stats = {
             word: kids_practice.normalize_entry(
                 {"attempts": 3, "box": kids_practice.KNOWN_BOX}
             )
-            for word in kids_practice.tier_words(kids_practice.TIER_COUNT)
+            for word in kids_practice.unlocked_words(10)
         }
-        self.assertFalse(kids_practice.maybe_unlock_tier(profile))
-        self.assertEqual(profile.word_tier, kids_practice.TIER_COUNT)
+        ranked = kids_practice.maybe_unlock_level(profile)
+        self.assertEqual(ranked["level"], 11)
+        self.assertTrue(ranked["rank_changed"])
+        self.assertEqual(kids_practice.rank_name(profile.word_level), "Journeyman")
+
+        profile.word_level = kids_practice.LEVEL_COUNT
+        profile.word_stats = {
+            word: kids_practice.normalize_entry(
+                {"attempts": 3, "box": kids_practice.KNOWN_BOX}
+            )
+            for word in kids_practice.unlocked_words(kids_practice.LEVEL_COUNT)
+        }
+        self.assertIsNone(kids_practice.maybe_unlock_level(profile))
+        self.assertEqual(profile.word_level, kids_practice.LEVEL_COUNT)
 
 
 if __name__ == "__main__":

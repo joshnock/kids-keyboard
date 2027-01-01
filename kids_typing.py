@@ -413,6 +413,12 @@ button.back label { color: #2c2416; }
   color: #1f8a4c;
   min-height: 48px;
 }
+.rank-praise {
+  font-size: 56px;
+  font-weight: 800;
+  color: #c2410c;
+  min-height: 56px;
+}
 .letter-key {
   border-radius: 32px;
   min-width: 132px;
@@ -1736,6 +1742,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.theme_cards = []
         self.profile_rows = []
         self.celebration_timer = 0
+        self._pending_unlock = None
         self.selected_mode = 1  # 0=infant, 1=toddler, 2=arcade
         try:
             self.selected_difficulty = kids_profiles.DIFFICULTIES.index(
@@ -2316,12 +2323,20 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.celebration = Gtk.Label(label="")
         self.celebration.add_css_class("praise")
         self.celebration.set_visible(False)
+        self.celebration.set_wrap(True)
+        self.celebration.set_justify(Gtk.Justification.CENTER)
+        self.rank_celebration = Gtk.Label(label="")
+        self.rank_celebration.add_css_class("rank-praise")
+        self.rank_celebration.set_visible(False)
+        self.rank_celebration.set_wrap(True)
+        self.rank_celebration.set_justify(Gtk.Justification.CENTER)
         
         self.toddler_page_box.append(self.star_count)
         self.toddler_page_box.append(self.prompt)
         self.toddler_page_box.append(self.word_picture)
         self.toddler_page_box.append(self.letter_row)
         self.toddler_page_box.append(self.word_bar)
+        self.toddler_page_box.append(self.rank_celebration)
         self.toddler_page_box.append(self.hint_key)
         self.toddler_page_box.append(self.celebration)
         return self.toddler_page_box
@@ -3021,13 +3036,13 @@ class KidsWindow(Gtk.ApplicationWindow):
             if index == self.active_profile_index:
                 row.add_css_class("active")
             
-            # Profile name and the toddler word tier
+            # Profile name and the Wordsmith level
             name_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             name_box.set_hexpand(True)
             name_label = Gtk.Label(label=profile.name)
             name_label.set_xalign(0)
-            tier = kids_practice.clamp_tier(getattr(profile, "word_tier", 1))
-            tier_label = Gtk.Label(label=f"Tier {tier}")
+            level = kids_practice.clamp_level(getattr(profile, "word_level", 1))
+            tier_label = Gtk.Label(label=kids_practice.level_label(level))
             tier_label.set_xalign(0)
             tier_label.add_css_class("profile-tier")
             name_box.append(name_label)
@@ -3148,7 +3163,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         label = Gtk.Label(
             label=(
                 f"Reset stats for {profile.name}? Stars, word practice, and "
-                "login practice go back to the start, including word tier 1. "
+                "login practice go back to the start, including Wordsmith Level 1. "
                 "The name, theme, difficulty, student ID, and password stay."
             )
         )
@@ -3612,7 +3627,7 @@ class KidsWindow(Gtk.ApplicationWindow):
     def _pick_practice_word(self, finished):
         """Choose the next toddler word from the tiers this profile has unlocked."""
         profile = self.active_profile
-        pool = kids_practice.unlocked_words(getattr(profile, "word_tier", 1))
+        pool = kids_practice.unlocked_words(getattr(profile, "word_level", 1))
         return kids_practice.pick_word(
             pool,
             getattr(profile, "word_stats", {}),
@@ -3699,11 +3714,6 @@ class KidsWindow(Gtk.ApplicationWindow):
             if not self.lesson.finished and not self._word_loading:
                 self._word_mistakes += 1
             return
-        self.speaker.say(
-            result["speech"],
-            voice=self._landed_voice,
-            fallback=bool(getattr(self.speaker, "word_fallback", False)),
-        )
         self._render_toddler()
         if result["done"]:
             word = self.lesson.word
@@ -3719,19 +3729,32 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self.active_profile.practice_count,
                 time.time(),
             )
-            unlocked = kids_practice.maybe_unlock_tier(self.active_profile)
+            unlocked = kids_practice.maybe_unlock_level(self.active_profile)
             kids_profiles.save_profiles(self.profiles, self.active_profile_index)
             self._update_star_count()
 
             if unlocked:
-                self._show_tier_unlock()
+                self._pending_unlock = unlocked
             elif self.active_profile.completed_words % 10 == 0:
                 self._show_celebration()
 
             self._cancel_advance()
-            # The unlock line has to finish before the next word starts talking.
+            # The unlock line waits until the finished word has been spoken.
             if not unlocked:
                 self.advance_timer = GLib.timeout_add(ADVANCE_MS, self._advance_word)
+
+        spoken = result["speech"]
+        voice = self._landed_voice
+        fallback = bool(getattr(self.speaker, "word_fallback", False))
+        if result["done"] and getattr(self, "_pending_unlock", None):
+            self.speaker.say(
+                spoken,
+                on_done=self._completion_spoken,
+                voice=voice,
+                fallback=fallback,
+            )
+        else:
+            self.speaker.say(spoken, voice=voice, fallback=fallback)
 
     def _show_celebration(self):
         """Show brief celebration for milestone."""
@@ -3746,16 +3769,42 @@ class KidsWindow(Gtk.ApplicationWindow):
             GLib.source_remove(self.celebration_timer)
         self.celebration_timer = GLib.timeout_add(2000, self._hide_celebration)
 
-    def _show_tier_unlock(self):
-        """Tell the child a new set of words is ready, and say it."""
-        if not hasattr(self, "celebration"):
+    def _completion_spoken(self):
+        """Start the unlock line after the finished word has been spoken."""
+        unlock = getattr(self, "_pending_unlock", None)
+        self._pending_unlock = None
+        if not unlock or self.mode != "toddler":
             return
-        self.celebration.set_text("New words unlocked!")
+        self._show_level_unlock(unlock)
+
+    def _show_level_unlock(self, unlock):
+        """Tell the child the new Wordsmith level, and say it."""
+        if not hasattr(self, "celebration"):
+            self._unlock_spoken()
+            return
+        level = unlock["level"]
+        message = kids_practice.level_unlock_message(level)
+        self.celebration.set_text(message)
         self.celebration.set_visible(True)
-        self.speaker.say("New words unlocked!", on_done=self._unlock_spoken)
+        rank_changed = bool(unlock.get("rank_changed"))
+        if rank_changed and hasattr(self, "rank_celebration"):
+            self.rank_celebration.set_text(kids_practice.rank_unlock_message(level))
+            self.rank_celebration.set_visible(True)
         if self.celebration_timer:
             GLib.source_remove(self.celebration_timer)
-        self.celebration_timer = GLib.timeout_add(2000, self._hide_celebration)
+        hold_ms = 4000 if rank_changed else 2000
+        self.celebration_timer = GLib.timeout_add(hold_ms, self._hide_celebration)
+
+        def after_level():
+            if rank_changed:
+                self.speaker.say(
+                    kids_practice.rank_unlock_message(level),
+                    on_done=self._unlock_spoken,
+                )
+            else:
+                self._unlock_spoken()
+
+        self.speaker.say(message, on_done=after_level)
 
     def _unlock_spoken(self):
         """Move on only after the unlock line has finished or failed silently."""
@@ -3769,6 +3818,8 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.celebration_timer = 0
         if hasattr(self, "celebration"):
             self.celebration.set_visible(False)
+        if hasattr(self, "rank_celebration"):
+            self.rank_celebration.set_visible(False)
         return False
 
     def _advance_word(self):

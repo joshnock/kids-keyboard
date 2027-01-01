@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import kids_practice
 import kids_profiles
 
 
@@ -230,6 +231,7 @@ class ProfileTests(unittest.TestCase):
         loaded, _ = kids_profiles.load_profiles()
         self.assertEqual(loaded[0].word_stats["cat"]["attempts"], 3)
         self.assertAlmostEqual(loaded[0].word_stats["cat"]["ms_per_letter"], 250.5)
+        self.assertEqual(loaded[0].word_level, 1)
         self.assertEqual(loaded[0].word_tier, 1)
     
     def test_default_difficulty_is_beginner(self):
@@ -307,13 +309,15 @@ class ProfileTests(unittest.TestCase):
             username_stage=1,
             username_streak=3,
             username_best=5,
-            word_tier=2,
+            word_level=11,
             practice_count=12,
         )
         kids_profiles.reset_stats(profile)
         self.assertEqual(profile.completed_words, 0)
         self.assertEqual(profile.word_stats, {})
+        self.assertEqual(profile.word_level, 1)
         self.assertEqual(profile.word_tier, 1)
+        self.assertEqual(kids_practice.rank_name(profile.word_level), "Apprentice")
         self.assertEqual(profile.practice_count, 0)
         self.assertEqual(profile.password_stage, 0)
         self.assertEqual(profile.password_streak, 0)
@@ -337,7 +341,7 @@ class ProfileTests(unittest.TestCase):
                 difficulty="medium",
                 password_stage=2,
                 username_best=4,
-                word_tier=3,
+                word_level=12,
                 practice_count=9,
             ),
             kids_profiles.Profile(
@@ -353,6 +357,7 @@ class ProfileTests(unittest.TestCase):
         loaded, _index = kids_profiles.load_profiles()
         self.assertEqual(loaded[0].completed_words, 0)
         self.assertEqual(loaded[0].word_stats, {})
+        self.assertEqual(loaded[0].word_level, 1)
         self.assertEqual(loaded[0].word_tier, 1)
         self.assertEqual(loaded[0].practice_count, 0)
         self.assertEqual(loaded[0].password_stage, 0)
@@ -379,8 +384,8 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(loaded[0].difficulty, "beginner")
         self.assertEqual(loaded[1].difficulty, "advanced")
 
-    def test_old_profiles_load_at_tier_one(self):
-        """Missing tier fields and old word_stats shapes load without errors."""
+    def test_old_profiles_load_at_level_one(self):
+        """Missing level fields and old word_stats shapes load without errors."""
         old_data = {
             "profiles": [
                 {
@@ -398,6 +403,7 @@ class ProfileTests(unittest.TestCase):
                     "theme": "80s",
                     "word_stats": ["not", "a", "dict"],
                     "word_tier": "high",
+                    "word_level": "high",
                     "practice_count": "many",
                 },
             ],
@@ -409,6 +415,7 @@ class ProfileTests(unittest.TestCase):
             json.dump(old_data, handle)
 
         loaded, _index = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].word_level, 1)
         self.assertEqual(loaded[0].word_tier, 1)
         self.assertEqual(loaded[0].practice_count, 0)
         self.assertEqual(loaded[0].word_stats["cat"]["attempts"], 3)
@@ -416,25 +423,33 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(loaded[0].word_stats["cat"]["box"], 0)
         self.assertEqual(loaded[0].word_stats["dog"]["attempts"], 2)
         self.assertEqual(loaded[0].word_stats["sun"]["attempts"], 0)
-        self.assertEqual(loaded[1].word_tier, 1)
+        self.assertEqual(loaded[1].word_level, 1)
         self.assertEqual(loaded[1].practice_count, 0)
         self.assertEqual(loaded[1].word_stats, {})
 
-    def test_saved_tier_and_practice_count_round_trip(self):
+    def test_saved_level_and_practice_count_round_trip(self):
         profiles = [
             kids_profiles.Profile(
                 "Test",
                 theme="simple",
-                word_tier=2,
+                word_level=8,
                 practice_count=4,
                 word_stats={"duck": {"attempts": 1, "box": 1, "ms_per_letter": 800}},
             )
         ]
         kids_profiles.save_profiles(profiles, 0)
         loaded, _index = kids_profiles.load_profiles()
+        self.assertEqual(loaded[0].word_level, 8)
         self.assertEqual(loaded[0].word_tier, 2)
         self.assertEqual(loaded[0].practice_count, 4)
         self.assertEqual(loaded[0].word_stats["duck"]["box"], 1)
+
+    def test_old_word_tier_maps_to_the_first_level_of_that_tier(self):
+        profile = kids_profiles.Profile.from_dict(
+            {"name": "Tiered", "theme": "simple", "word_tier": 2}
+        )
+        self.assertEqual(profile.word_level, kids_practice.level_for_tier(2))
+        self.assertEqual(profile.word_tier, 2)
 
 
 if __name__ == "__main__":

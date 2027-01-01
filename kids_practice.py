@@ -1,24 +1,28 @@
-"""Spaced toddler words and the tiers that unlock them.
+"""Spaced toddler words and the Wordsmith levels that unlock them.
 
-A profile starts on tier 1. Each finished word records how long it took
-and how many wrong keys it took. A fast, clean finish moves the word up
-a Leitner box. A slow or mistaken finish moves it back. The next word is
-weighted toward weaker, lower-box, and due words, with known words still
-mixed in. The RNG and the practice count are passed in so tests can
+A profile starts on Wordsmith Level 1. Each finished word records how long
+it took and how many wrong keys it took. A fast, clean finish moves the
+word up a Leitner box. A slow or mistaken finish moves it back. The next
+word is weighted toward weaker, lower-box, and due words, with known words
+still mixed in. The RNG and the practice count are passed in so tests can
 repeat a pick.
+
+Tiers order the word list from easiest to hardest. Each Wordsmith level
+adds a small batch of the next words. The next level opens when most of
+the current pool is known.
 """
 
 # Boxes run from 0 (new or weak) to MAX_BOX. KNOWN_BOX is the box that
-# counts as known when a tier checks whether the child is proficient.
+# counts as known when a level checks whether the child is proficient.
 MAX_BOX = 3
 KNOWN_BOX = 3
 
 # A clean finish at or under this many milliseconds per letter is fast.
 FAST_MS_PER_LETTER = 5000
 
-# Share of the current tier that must be in the known box before the next
-# tier unlocks.
-TIER_UNLOCK_RATIO = 0.80
+# Share of the current unlocked pool that must be in the known box before
+# the next Wordsmith level opens.
+LEVEL_UNLOCK_RATIO = 0.80
 
 # How many finished words to wait before a word in each box is due again.
 BOX_INTERVALS = (1, 2, 4, 8)
@@ -86,6 +90,36 @@ TIERS = (
 
 TIER_COUNT = len(TIERS)
 
+# Small batches in tier order. A batch stays inside 3 to 5 words. A level
+# may take the next tier's first words when a tier does not divide evenly.
+LEVELS = (
+    ("cat", "dog", "sun"),
+    ("mom", "dad", "bus"),
+    ("hat", "pig", "cup"),
+    ("red", "bed", "box"),
+    ("fox", "hen", "jam"),
+    ("kid", "log", "map"),
+    ("nut", "pen", "rat"),
+    ("top", "cow", "duck"),
+    ("milk", "bird", "cake"),
+    ("hand", "home", "bee"),
+    ("egg", "ball", "fish"),
+    ("frog", "book", "star"),
+    ("tree", "door", "moon", "shoe"),
+)
+
+LEVEL_COUNT = len(LEVELS)
+
+# Inclusive level ranges. Craftsman and Master are ready for a longer list.
+# This list currently ends at level 13, so the reachable ranks are
+# Apprentice and Journeyman.
+RANK_RANGES = (
+    (1, 10, "Apprentice"),
+    (11, 30, "Journeyman"),
+    (31, 45, "Craftsman"),
+    (46, None, "Master"),
+)
+
 
 def clamp_tier(value):
     """Return a tier number from 1 to TIER_COUNT. Anything else is tier 1."""
@@ -98,6 +132,17 @@ def clamp_tier(value):
     return tier
 
 
+def clamp_level(value):
+    """Return a level from 1 to LEVEL_COUNT. Anything else is level 1."""
+    try:
+        level = int(value)
+    except (TypeError, ValueError):
+        return 1
+    if level < 1 or level > LEVEL_COUNT:
+        return 1
+    return level
+
+
 def tier_name(tier):
     return TIERS[clamp_tier(tier) - 1][0]
 
@@ -106,12 +151,60 @@ def tier_words(tier):
     return TIERS[clamp_tier(tier) - 1][1]
 
 
-def unlocked_words(tier):
-    """Words from tier 1 through the profile's current tier."""
+def level_words(level):
+    """The new words introduced by this Wordsmith level."""
+    return LEVELS[clamp_level(level) - 1]
+
+
+def unlocked_words(level):
+    """Words from level 1 through the profile's current Wordsmith level."""
     words = []
-    for index in range(clamp_tier(tier)):
-        words.extend(TIERS[index][1])
+    for index in range(clamp_level(level)):
+        words.extend(LEVELS[index])
     return tuple(words)
+
+
+def level_tier(level):
+    """The hardest tier that has contributed a word by this level."""
+    unlocked = set(unlocked_words(level))
+    current = 1
+    for index, (_name, words) in enumerate(TIERS, start=1):
+        if unlocked.intersection(words):
+            current = index
+    return current
+
+
+def level_for_tier(tier):
+    """First Wordsmith level that includes a word from this tier."""
+    wanted = set(tier_words(tier))
+    for level in range(1, LEVEL_COUNT + 1):
+        if wanted.intersection(level_words(level)):
+            return level
+    return 1
+
+
+def rank_name(level):
+    """Rank nickname for a Wordsmith level, from RANK_RANGES."""
+    level = clamp_level(level)
+    for start, end, name in RANK_RANGES:
+        if level >= start and (end is None or level <= end):
+            return name
+    return RANK_RANGES[0][2]
+
+
+def level_label(level):
+    """Profiles-tab text, such as 'Wordsmith Level 4, Apprentice'."""
+    level = clamp_level(level)
+    return f"Wordsmith Level {level}, {rank_name(level)}"
+
+
+def level_unlock_message(level):
+    level = clamp_level(level)
+    return f"Wordsmith Level {level}! New words unlocked!"
+
+
+def rank_unlock_message(level):
+    return f"You're a {rank_name(level)} Wordsmith!"
 
 
 def _number(value, default=0.0):
@@ -249,26 +342,33 @@ def known_count(words, stats):
     return known
 
 
-def tier_proficient(tier, stats):
-    """True when enough of this tier's words have reached the known box."""
-    words = tier_words(tier)
+def pool_proficient(level, stats):
+    """True when enough of the current unlocked pool is in the known box."""
+    words = unlocked_words(level)
     if not words:
         return False
-    return (known_count(words, stats) / len(words)) >= TIER_UNLOCK_RATIO
+    return (known_count(words, stats) / len(words)) >= LEVEL_UNLOCK_RATIO
 
 
-def maybe_unlock_tier(profile):
-    """Unlock the next tier when the current one is proficient.
+def maybe_unlock_level(profile):
+    """Open the next Wordsmith level when the current pool is proficient.
 
-    Returns True when a new tier opened. The last tier stays put.
+    Returns None when nothing opened. Otherwise returns a dict with the new
+    level and whether the rank nickname changed. The last level stays put.
     """
     if profile is None:
-        return False
-    tier = clamp_tier(getattr(profile, "word_tier", 1))
-    profile.word_tier = tier
-    if tier >= TIER_COUNT:
-        return False
-    if not tier_proficient(tier, getattr(profile, "word_stats", {})):
-        return False
-    profile.word_tier = tier + 1
-    return True
+        return None
+    level = clamp_level(getattr(profile, "word_level", 1))
+    profile.word_level = level
+    profile.word_tier = level_tier(level)
+    if level >= LEVEL_COUNT:
+        return None
+    if not pool_proficient(level, getattr(profile, "word_stats", {})):
+        return None
+    previous_rank = rank_name(level)
+    profile.word_level = level + 1
+    profile.word_tier = level_tier(profile.word_level)
+    return {
+        "level": profile.word_level,
+        "rank_changed": rank_name(profile.word_level) != previous_rank,
+    }

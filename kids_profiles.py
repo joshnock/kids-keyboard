@@ -40,13 +40,18 @@ class Profile:
         username_best=0,
         word_tier=1,
         practice_count=0,
+        word_level=None,
     ):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
         self.completed_words = completed_words
         # Spaced practice records, normalized so old shapes still load.
         self.word_stats = kids_practice.normalize_word_stats(word_stats)
-        self.word_tier = kids_practice.clamp_tier(word_tier)
+        if word_level is None:
+            self.word_level = kids_practice.level_for_tier(word_tier)
+        else:
+            self.word_level = kids_practice.clamp_level(word_level)
+        self.word_tier = kids_practice.level_tier(self.word_level)
         try:
             self.practice_count = max(0, int(practice_count))
         except (TypeError, ValueError):
@@ -76,6 +81,7 @@ class Profile:
             "username_streak": self.username_streak,
             "username_best": self.username_best,
             "word_tier": self.word_tier,
+            "word_level": self.word_level,
             "practice_count": self.practice_count,
         }
     
@@ -106,6 +112,7 @@ class Profile:
             username_streak=data.get("username_streak", 0),
             username_best=data.get("username_best", 0),
             word_tier=data.get("word_tier", 1),
+            word_level=data.get("word_level"),
             practice_count=data.get("practice_count", 0),
         )
 
@@ -353,6 +360,7 @@ def reset_stats(profile):
         return
     profile.completed_words = 0
     profile.word_stats = {}
+    profile.word_level = 1
     profile.word_tier = 1
     profile.practice_count = 0
     clear_password_progress(profile)
