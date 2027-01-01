@@ -80,7 +80,7 @@ If a Grok clip for that letter is missing, infant mode falls back to espeak-ng, 
 
 ### Toddler mode
 
-The lesson is one word at a time, drawn from forty short words. A new profile starts on Wordsmith Level 1, Apprentice. Words the child finds hard come back more often, and a known word still shows up now and then. Each level adds a few new words, easiest first. When most of the current words are known, the next level unlocks and the app says **Wordsmith Level 4! New words unlocked!** A new rank gets a bigger line, such as **You're a Journeyman Wordsmith!** Letter case still follows Beginner, Medium, and Advanced.
+The lesson is one word at a time, drawn from forty short words. A new profile starts on Wordsmith Level 1, Apprentice. The first Toddler visit welcomes them: **Welcome, Apprentice Wordsmith! Let's learn your first words: cat, dog, sun.** The first word waits until that welcome has been spoken. Words the child finds hard come back more often, and a known word still shows up now and then. Each level adds a few new words, easiest first. When most of the current words are known, the next level unlocks and the app says **Wordsmith Level 4! New words unlocked!** A new rank gets a bigger line, such as **You're a Journeyman Wordsmith!** Letter case still follows Beginner, Medium, and Advanced.
 
 `cat` `dog` `sun` `mom` `dad` `bus` `hat` `pig` `cup` `red` `bed` `box` `fox` `hen` `jam` `kid` `log` `map` `nut` `pen` `rat` `top` `cow` `bee` `egg` `ball` `duck` `fish` `frog` `milk` `book` `star` `tree` `bird` `cake` `door` `hand` `home` `moon` `shoe`
 
@@ -320,12 +320,12 @@ Behind the parent chord (Shift + Ctrl + Command + Return), the **Profiles** tab 
 - Rename existing profiles
 - Delete profiles (the last profile cannot be deleted)
 - Each profile shows its Wordsmith level and rank, such as Wordsmith Level 1, Apprentice.
-- Reset stats for one profile, after a confirmation. This clears stars, word practice, the Wordsmith level, and login practice progress. The name, theme, difficulty, student ID, and password stay.
+- Reset stats for one profile, after a confirmation. This clears stars, word practice, the Wordsmith level, the Apprentice welcome, and login practice progress. The name, theme, difficulty, student ID, and password stay.
 - Change the active profile's theme
 
 ### Gamification
 
-Toddler mode tracks each completed word and shows a small star count in the corner. Every 10 words, a brief celebration appears (🎉 Amazing! 🎉). Unlocking a Wordsmith level shows **Wordsmith Level N! New words unlocked!** A new rank shows **You're a Journeyman Wordsmith!** Mistakes and slow typing are not shown as a score. They only bring that word back sooner.
+Toddler mode tracks each completed word and shows a small star count in the corner. Every 10 words, a brief celebration appears (🎉 Amazing! 🎉). Unlocking a Wordsmith level shows **Wordsmith Level N! New words unlocked!** A new rank shows **You're a Journeyman Wordsmith!** or **You're an Apprentice Wordsmith!** Mistakes and slow typing are not shown as a score. They only bring that word back sooner.
 
 ## Later
 

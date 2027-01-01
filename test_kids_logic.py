@@ -284,6 +284,26 @@ class PracticeTests(unittest.TestCase):
             kids_practice.rank_unlock_message(11),
             "You're a Journeyman Wordsmith!",
         )
+        self.assertEqual(
+            kids_practice.rank_unlock_message(1),
+            "You're an Apprentice Wordsmith!",
+        )
+        self.assertEqual(kids_practice.rank_article("Apprentice"), "an")
+        self.assertEqual(kids_practice.rank_article("Journeyman"), "a")
+        self.assertEqual(kids_practice.rank_article("Craftsman"), "a")
+        self.assertEqual(kids_practice.rank_article("Master"), "a")
+        self.assertEqual(
+            f"You're {kids_practice.rank_article('Craftsman')} Craftsman Wordsmith!",
+            "You're a Craftsman Wordsmith!",
+        )
+        self.assertEqual(
+            f"You're {kids_practice.rank_article('Master')} Master Wordsmith!",
+            "You're a Master Wordsmith!",
+        )
+        self.assertEqual(
+            kids_practice.apprentice_induction_message(),
+            "Welcome, Apprentice Wordsmith! Let's learn your first words: cat, dog, sun.",
+        )
 
     def test_fast_clean_finish_moves_up_and_slow_or_mistaken_moves_back(self):
         import kids_practice
@@ -417,6 +437,27 @@ class PracticeTests(unittest.TestCase):
         }
         self.assertIsNone(kids_practice.maybe_unlock_level(profile))
         self.assertEqual(profile.word_level, kids_practice.LEVEL_COUNT)
+
+    def test_induction_is_only_for_a_fresh_level_one_profile(self):
+        import kids_practice
+
+        class Profile:
+            apprentice_welcomed = False
+            word_level = 1
+            word_stats = {}
+
+        fresh = Profile()
+        self.assertTrue(kids_practice.needs_apprentice_induction(fresh))
+        fresh.apprentice_welcomed = True
+        self.assertFalse(kids_practice.needs_apprentice_induction(fresh))
+
+        practiced = Profile()
+        practiced.word_stats = {"cat": {"attempts": 1}}
+        self.assertFalse(kids_practice.needs_apprentice_induction(practiced))
+
+        later = Profile()
+        later.word_level = 2
+        self.assertFalse(kids_practice.needs_apprentice_induction(later))
 
 
 if __name__ == "__main__":

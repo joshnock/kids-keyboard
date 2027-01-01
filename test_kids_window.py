@@ -21,6 +21,7 @@ from gi.repository import Gdk, GLib, Gtk
 from kids_typing import KidsWindow, WATERMARK, word_picture_path
 from kids_logic import WORDS
 import kids_profiles
+import kids_practice
 import kids_password
 
 # Window tests must never read or write this laptop's real keyring.
@@ -108,6 +109,15 @@ def release(win, keyval, keycode):
 def tap(win, keyval, keycode):
     press(win, keyval, keycode)
     release(win, keyval, keycode)
+
+
+def finish_induction(win):
+    """Finish the Apprentice welcome so the first word can start."""
+    if getattr(win, "_induction_pending", False):
+        win.speaker.finish()
+        win.speaker.said.clear()
+        if hasattr(win.speaker, "voices"):
+            win.speaker.voices.clear()
 
 
 def pump(seconds):
@@ -223,6 +233,7 @@ def main():
 
         def phase_toddler_logic():
             win.show_toddler()
+            finish_induction(win)
             word = win.lesson.word
             if win.speaker.said != [word] or not win.hearing_word:
                 raise RuntimeError(
@@ -367,6 +378,7 @@ def main_logic():
             win.speaker.warm = lambda: None
             try:
                 win.show_toddler()
+                finish_induction(win)
                 word = win.lesson.word
                 if win.speaker.said != [word] or not win.hearing_word:
                     raise RuntimeError(f"announce {win.speaker.said} lock={win.hearing_word}")
@@ -388,6 +400,7 @@ def main_logic():
                 # A key held across the end of the word must not type on its own.
                 win.show_home()
                 win.show_toddler()
+                finish_induction(win)
                 word = win.lesson.word
                 press(win, letter_key(word[0]), 310)
                 win.speaker.finish()
@@ -825,6 +838,39 @@ def main_toddler():
         win.speaker.warm = lambda: None
         try:
             win.show_toddler()
+            welcome = kids_practice.apprentice_induction_message()
+            if not win._induction_pending or not win.rank_celebration.get_visible():
+                raise RuntimeError("a new profile did not get the Apprentice welcome")
+            if win.rank_celebration.get_text() != welcome:
+                raise RuntimeError(win.rank_celebration.get_text())
+            if win.speaker.said != [welcome]:
+                raise RuntimeError(f"induction speech {win.speaker.said}")
+            if win.speaker.prepared:
+                raise RuntimeError("the first word started before the welcome finished")
+            if not win.active_profile.apprentice_welcomed:
+                raise RuntimeError("the welcome flag was not saved")
+            loaded, _index = kids_profiles.load_profiles()
+            if not loaded[win.active_profile_index].apprentice_welcomed:
+                raise RuntimeError("the welcome flag was not written to disk")
+            press(win, Gdk.KEY_c, 54)
+            if win.lesson.pos != 0:
+                raise RuntimeError("a key counted during the Apprentice welcome")
+            release(win, Gdk.KEY_c, 54)
+            win.speaker.finish()
+            if win._induction_pending or win.rank_celebration.get_visible():
+                raise RuntimeError("the welcome banner stayed up after its speech")
+            word = win.lesson.word
+            if win.speaker.prepared != [word]:
+                raise RuntimeError("the first word did not start after the welcome")
+            win.show_home()
+            win.speaker.said.clear()
+            win.speaker.voices.clear()
+            win.speaker.prepared.clear()
+            win.show_toddler()
+            if win._induction_pending or win.rank_celebration.get_visible():
+                raise RuntimeError("the Apprentice welcome showed a second time")
+            finish_induction(win)
+            win.speaker.said.clear()
             word = win.lesson.word
             phrases = word_voice_phrases(word)
             speaker = win.speaker
@@ -1076,6 +1122,7 @@ def main_focus():
             
             # Test toddler mode
             win.show_toddler()
+            finish_induction(win)
             # Finish the word announcement to unlock typing
             win.speaker.finish()
             win.speaker.said.clear()
@@ -1273,6 +1320,7 @@ def main_profiles():
                     or profile.username_stage
                     or profile.username_streak
                     or profile.username_best
+                    or profile.apprentice_welcomed
                 ):
                     raise RuntimeError("Reset stats left practice progress behind")
                 if (profile.name, profile.id, profile.theme, profile.difficulty) != kept:
@@ -1280,6 +1328,15 @@ def main_profiles():
                 
                 # Test 6: Stars incrementing
                 win.show_toddler()
+                if not win._induction_pending or not win.rank_celebration.get_visible():
+                    raise RuntimeError("reset profile did not get the Apprentice welcome")
+                if win.speaker.said[-1] != kids_practice.apprentice_induction_message():
+                    raise RuntimeError(f"induction speech {win.speaker.said}")
+                if win.speaker.prepared:
+                    raise RuntimeError("the first word started before the welcome finished")
+                win.speaker.finish()
+                if win._induction_pending or win.rank_celebration.get_visible():
+                    raise RuntimeError("welcome stayed up after its speech")
                 win.speaker.finish()  # Finish word announcement
                 
                 initial_stars = win.active_profile.completed_words
@@ -1319,8 +1376,6 @@ def main_profiles():
                     raise RuntimeError("Celebration should be visible at milestone")
 
                 # Unlock waits for the finished word, then for the level line.
-                import kids_practice
-
                 pool = kids_practice.unlocked_words(1)
                 target = pool[-1]
                 stats = {

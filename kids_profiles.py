@@ -41,6 +41,7 @@ class Profile:
         word_tier=1,
         practice_count=0,
         word_level=None,
+        apprentice_welcomed=False,
     ):
         self.name = name
         self.theme = theme  # None means no theme chosen yet
@@ -65,6 +66,7 @@ class Profile:
         self.username_stage = _clamp_stage(username_stage)
         self.username_streak = _clamp_count(username_streak)
         self.username_best = _clamp_count(username_best)
+        self.apprentice_welcomed = bool(apprentice_welcomed)
     
     def to_dict(self):
         return {
@@ -83,6 +85,7 @@ class Profile:
             "word_tier": self.word_tier,
             "word_level": self.word_level,
             "practice_count": self.practice_count,
+            "apprentice_welcomed": self.apprentice_welcomed,
         }
     
     @classmethod
@@ -114,6 +117,7 @@ class Profile:
             word_tier=data.get("word_tier", 1),
             word_level=data.get("word_level"),
             practice_count=data.get("practice_count", 0),
+            apprentice_welcomed=data.get("apprentice_welcomed", False),
         )
 
 
@@ -363,5 +367,6 @@ def reset_stats(profile):
     profile.word_level = 1
     profile.word_tier = 1
     profile.practice_count = 0
+    profile.apprentice_welcomed = False
     clear_password_progress(profile)
     clear_username_progress(profile)

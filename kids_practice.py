@@ -203,8 +203,36 @@ def level_unlock_message(level):
     return f"Wordsmith Level {level}! New words unlocked!"
 
 
+def rank_article(rank):
+    """'an' before a vowel sound, otherwise 'a'."""
+    if rank[:1].lower() in "aeiou":
+        return "an"
+    return "a"
+
+
 def rank_unlock_message(level):
-    return f"You're a {rank_name(level)} Wordsmith!"
+    rank = rank_name(level)
+    return f"You're {rank_article(rank)} {rank} Wordsmith!"
+
+
+def apprentice_induction_message():
+    """Welcome shown the first time a profile starts Toddler mode."""
+    words = ", ".join(level_words(1))
+    return f"Welcome, Apprentice Wordsmith! Let's learn your first words: {words}."
+
+
+def needs_apprentice_induction(profile):
+    """True when this profile has not been welcomed and has no Wordsmith progress."""
+    if profile is None:
+        return False
+    if getattr(profile, "apprentice_welcomed", False):
+        return False
+    if clamp_level(getattr(profile, "word_level", 1)) > 1:
+        return False
+    stats = getattr(profile, "word_stats", None)
+    if stats:
+        return False
+    return True
 
 
 def _number(value, default=0.0):

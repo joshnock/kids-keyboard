@@ -66,6 +66,7 @@ def test_missing_picture_handled():
         try:
             win = KidsWindow(app)
             win.speaker = FakeSpeaker()
+            win.active_profile.apprentice_welcomed = True
             
             # Stub the word_picture_path to return None for the first word
             original_func = sys.modules["kids_typing"].word_picture_path
@@ -145,6 +146,7 @@ def test_picture_shown_for_word():
         try:
             win = KidsWindow(app)
             win.speaker = TestSpeaker()
+            win.active_profile.apprentice_welcomed = True
             win.show_toddler()
             
             word = win.lesson.word
@@ -189,6 +191,7 @@ def test_picture_changes_on_advance():
         try:
             win = KidsWindow(app)
             win.speaker = TestSpeaker()
+            win.active_profile.apprentice_welcomed = True
             win.show_toddler()
             
             first_word = win.lesson.word

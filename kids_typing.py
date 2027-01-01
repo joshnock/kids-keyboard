@@ -1743,6 +1743,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.profile_rows = []
         self.celebration_timer = 0
         self._pending_unlock = None
+        self._induction_pending = False
         self.selected_mode = 1  # 0=infant, 1=toddler, 2=arcade
         try:
             self.selected_difficulty = kids_profiles.DIFFICULTIES.index(
@@ -2864,7 +2865,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._update_star_count()
         
         self.stack.set_visible_child_name("toddler")
-        self._announce_word()
+        if kids_practice.needs_apprentice_induction(self.active_profile):
+            self._start_apprentice_induction()
+        else:
+            self._announce_word()
     
     def show_arcade(self):
         """Show arcade game list."""
@@ -3469,6 +3473,9 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._drop_current_word()
         self._space_replay = False
         self.hearing_word = False
+        if self._induction_pending and hasattr(self, "rank_celebration"):
+            self.rank_celebration.set_visible(False)
+        self._induction_pending = False
         self.waiting_voice = False
         self.preparing_word = False
         self._word_loading = False
@@ -3670,7 +3677,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.prompt.set_text("Yes!")
             self.prompt.remove_css_class("toddler-prompt")
             self.prompt.add_css_class("praise")
-        elif self.hearing_word or self.waiting_voice:
+        elif self._induction_pending or self.hearing_word or self.waiting_voice:
             self.prompt.set_text("Listen")
             self.prompt.remove_css_class("praise")
             self.prompt.add_css_class("toddler-prompt")
@@ -3769,6 +3776,31 @@ class KidsWindow(Gtk.ApplicationWindow):
             GLib.source_remove(self.celebration_timer)
         self.celebration_timer = GLib.timeout_add(2000, self._hide_celebration)
 
+    def _start_apprentice_induction(self):
+        """Welcome a new Apprentice before the first word is spoken."""
+        message = kids_practice.apprentice_induction_message()
+        self._induction_pending = True
+        self.active_profile.apprentice_welcomed = True
+        kids_profiles.save_profiles(self.profiles, self.active_profile_index)
+        self._render_toddler()
+        if hasattr(self, "rank_celebration"):
+            self.rank_celebration.set_text(message)
+            self.rank_celebration.set_visible(True)
+        if self.celebration_timer:
+            GLib.source_remove(self.celebration_timer)
+            self.celebration_timer = 0
+        # The banner stays until the welcome has been spoken.
+        self.speaker.say(message, on_done=self._induction_spoken)
+
+    def _induction_spoken(self):
+        """Start the first word only after the welcome has finished."""
+        if not self._induction_pending or self.mode != "toddler":
+            return
+        self._induction_pending = False
+        if hasattr(self, "rank_celebration"):
+            self.rank_celebration.set_visible(False)
+        self._announce_word()
+
     def _completion_spoken(self):
         """Start the unlock line after the finished word has been spoken."""
         unlock = getattr(self, "_pending_unlock", None)
@@ -3853,7 +3885,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         if self.mode == "password" and keyval == Gdk.KEY_Escape:
             self.show_home()
             return True
-        if self.hearing_word or token in self.ignored_down:
+        if self.hearing_word or self._induction_pending or token in self.ignored_down:
             self.ignored_down.add(token)
             return True
         if token in self.down_names:

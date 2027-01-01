@@ -311,6 +311,7 @@ class ProfileTests(unittest.TestCase):
             username_best=5,
             word_level=11,
             practice_count=12,
+            apprentice_welcomed=True,
         )
         kids_profiles.reset_stats(profile)
         self.assertEqual(profile.completed_words, 0)
@@ -319,6 +320,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(profile.word_tier, 1)
         self.assertEqual(kids_practice.rank_name(profile.word_level), "Apprentice")
         self.assertEqual(profile.practice_count, 0)
+        self.assertFalse(profile.apprentice_welcomed)
         self.assertEqual(profile.password_stage, 0)
         self.assertEqual(profile.password_streak, 0)
         self.assertEqual(profile.password_best, 0)
@@ -417,6 +419,8 @@ class ProfileTests(unittest.TestCase):
         loaded, _index = kids_profiles.load_profiles()
         self.assertEqual(loaded[0].word_level, 1)
         self.assertEqual(loaded[0].word_tier, 1)
+        self.assertFalse(loaded[0].apprentice_welcomed)
+        self.assertFalse(kids_practice.needs_apprentice_induction(loaded[0]))
         self.assertEqual(loaded[0].practice_count, 0)
         self.assertEqual(loaded[0].word_stats["cat"]["attempts"], 3)
         self.assertAlmostEqual(loaded[0].word_stats["cat"]["ms_per_letter"], 250.5)
@@ -424,8 +428,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(loaded[0].word_stats["dog"]["attempts"], 2)
         self.assertEqual(loaded[0].word_stats["sun"]["attempts"], 0)
         self.assertEqual(loaded[1].word_level, 1)
+        self.assertFalse(loaded[1].apprentice_welcomed)
+        self.assertTrue(kids_practice.needs_apprentice_induction(loaded[1]))
         self.assertEqual(loaded[1].practice_count, 0)
         self.assertEqual(loaded[1].word_stats, {})
+
+    def test_progress_above_level_one_skips_induction(self):
+        profile = kids_profiles.Profile.from_dict(
+            {"name": "Later", "theme": "simple", "word_level": 4}
+        )
+        self.assertFalse(profile.apprentice_welcomed)
+        self.assertFalse(kids_practice.needs_apprentice_induction(profile))
 
     def test_saved_level_and_practice_count_round_trip(self):
         profiles = [
@@ -435,6 +448,7 @@ class ProfileTests(unittest.TestCase):
                 word_level=8,
                 practice_count=4,
                 word_stats={"duck": {"attempts": 1, "box": 1, "ms_per_letter": 800}},
+                apprentice_welcomed=True,
             )
         ]
         kids_profiles.save_profiles(profiles, 0)
@@ -443,6 +457,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(loaded[0].word_tier, 2)
         self.assertEqual(loaded[0].practice_count, 4)
         self.assertEqual(loaded[0].word_stats["duck"]["box"], 1)
+        self.assertTrue(loaded[0].apprentice_welcomed)
 
     def test_old_word_tier_maps_to_the_first_level_of_that_tier(self):
         profile = kids_profiles.Profile.from_dict(
