@@ -3804,14 +3804,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                 except Exception as exc:
                     print(f"kids-typing: letter voices not warmed: {exc}", file=sys.stderr)
 
-    def _say_arcade_letter(self, char, on_done=None):
+    def _say_arcade_letter(self, char, on_done=None, voice=None):
         """Speak a letter through the Grok voice pipeline (cache, fallback, backoff)."""
         speaker = getattr(self, "speaker", None)
         if speaker is None or not char:
             if on_done is not None:
                 on_done()
             return
-        speaker.say(kids_arcade.letter_voice_text(char), on_done=on_done)
+        speaker.say(kids_arcade.letter_voice_text(char), on_done=on_done, voice=voice)
 
     def _on_invader_events(self, events):
         """Letter Invaders events: name new letters at calm tiers, the hit letter, and level ups."""
@@ -3971,7 +3971,16 @@ class KidsWindow(Gtk.ApplicationWindow):
             except Exception:
                 voice = ""
         warmer(voice, phrases, on_done=lambda: self._release_tune(serial))
-        GLib.timeout_add(4000, lambda: self._release_tune(serial))
+        GLib.timeout_add(4000, lambda: self._abandon_tune_speech(serial))
+
+    def _abandon_tune_speech(self, serial):
+        """Stop a clip that never finished, then let the tune continue."""
+        if serial != getattr(self, "_tune_serial", 0) or self.mode != "copy_the_tune":
+            return False
+        speaker = getattr(self, "speaker", None)
+        if speaker is not None:
+            speaker.stop()
+        return self._release_tune(serial)
 
     def _speak_tune_letter(self, char):
         """Speak one lit letter, and hold the next flash until that clip ends."""
@@ -3981,8 +3990,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         game.paused = True
         self._tune_serial = getattr(self, "_tune_serial", 0) + 1
         serial = self._tune_serial
-        self._say_arcade_letter(char, on_done=lambda: self._release_tune(serial))
-        GLib.timeout_add(2500, lambda: self._release_tune(serial))
+        speaker = getattr(self, "speaker", None)
+        voice = getattr(speaker, "word_voice", None) if speaker is not None else None
+        self._say_arcade_letter(char, on_done=lambda: self._release_tune(serial), voice=voice)
+        GLib.timeout_add(2500, lambda: self._abandon_tune_speech(serial))
 
     def _on_mini_arcade_events(self, events):
         if self.mode == "balloon_pop":
