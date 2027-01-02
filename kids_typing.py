@@ -2262,7 +2262,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
     def _draw_frog(self, ctx, width, height):
         background = self.sprites.get("background")
         if background is not None:
-            _paint_sprite(ctx, background, width / 2, height / 2, max(width, height))
+            _paint_sprite_cover(ctx, background, width, height)
         else:
             ctx.set_source_rgb(0.22, 0.52, 0.70)
             ctx.rectangle(0, 0, width, height)
@@ -2299,7 +2299,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                     ctx.arc(0, 0, 1, 0, math.tau)
                     ctx.stroke()
                     ctx.restore()
-            ctx.set_source_rgb(1, 1, 1)
+            ctx.set_source_rgb(0.12, 0.1, 0.08)
             ctx.select_font_face("Sans", 0, 1)
             ctx.set_font_size(size * 0.36)
             extents = ctx.text_extents(pad["char"])
@@ -2336,12 +2336,13 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             extents = ctx.text_extents(label)
             ctx.move_to(width / 2 - extents.width / 2, height * 0.5)
             ctx.show_text(label)
+        label = f"Ponds {view['score']}"
         ctx.set_source_rgb(1, 1, 1)
         ctx.select_font_face("Sans", 0, 1)
         ctx.set_font_size(28)
-        ctx.move_to(24, 42)
-        ctx.show_text(f"Ponds {view['score']}")
->>>>>>> 83dca25 (Add Frog Hop and fit the Arcade gallery for more tiles.)
+        extents = ctx.text_extents(label)
+        ctx.move_to(width - extents.width - 20, 46)
+        ctx.show_text(label)
 
 
 class KidsWindow(Gtk.ApplicationWindow):
@@ -3680,7 +3681,7 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _on_back_clicked(self):
         """The Arcade button returns to the gallery. Other screens go home."""
-        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing"):
+        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing", "frog_hop"):
             self.show_arcade()
             return
         self.show_home()
