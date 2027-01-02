@@ -195,7 +195,7 @@ A frog waits on the near bank. Rows of lily pads lie ahead, and each row has two
 
 #### Copy the Tune
 
-Big home-row letter keys light up and play a short sequence, starting at two letters. Type the sequence back. Each success adds one more letter. A mistake replays the same sequence.
+Big home-row letter keys light up and play a short sequence, starting at two letters. Each letter is spoken in order, and the next flash waits until that letter has been said. Type the sequence back. Each success adds one more letter. A mistake replays the same sequence.
 
 - **Art.** Files in `assets/arcade/copy_the_tune/` are used when present. Missing files fall back to drawn keys.
 

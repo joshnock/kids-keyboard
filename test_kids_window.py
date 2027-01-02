@@ -2213,9 +2213,11 @@ def main_tune():
                 game = win.copy_the_tune_widget.game
                 if len(game.sequence) != 2:
                     raise RuntimeError("the tune should start with two letters")
-                for _ in range(40):
+                for _ in range(80):
                     if game.phase == "input":
                         break
+                    if win.speaker.pending is not None:
+                        win.speaker.finish()
                     pump(0.1)
                 if game.phase != "input":
                     raise RuntimeError("the tune never handed the turn to the child")

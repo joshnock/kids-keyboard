@@ -3687,6 +3687,10 @@ class KidsWindow(Gtk.ApplicationWindow):
         self._clear_loading_chrome()
         self._stop_arcade_games()
         self.mode = "arcade_list"
+        self._tune_serial = getattr(self, "_tune_serial", 0) + 1
+        speaker = getattr(self, "speaker", None)
+        if speaker is not None:
+            speaker.stop()
         self.back.set_label("Modes")
         self.back.set_visible(True)
         self.stack.set_visible_child_name("arcade")
@@ -3761,12 +3765,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                 except Exception as exc:
                     print(f"kids-typing: letter voices not warmed: {exc}", file=sys.stderr)
 
-    def _say_arcade_letter(self, char):
+    def _say_arcade_letter(self, char, on_done=None):
         """Speak a letter through the Grok voice pipeline (cache, fallback, backoff)."""
         speaker = getattr(self, "speaker", None)
         if speaker is None or not char:
+            if on_done is not None:
+                on_done()
             return
-        speaker.say(kids_arcade.letter_voice_text(char))
+        speaker.say(kids_arcade.letter_voice_text(char), on_done=on_done)
 
     def _on_invader_events(self, events):
         """Letter Invaders events: name new letters at calm tiers, the hit letter, and level ups."""
@@ -3887,10 +3893,57 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def show_copy_the_tune(self):
         """Start Copy the Tune."""
-        self._start_mini_arcade(
-            "copy_the_tune",
-            kids_arcade.create_copy_tune(difficulty=self._arcade_difficulty()),
-        )
+        self._tune_serial = getattr(self, "_tune_serial", 0) + 1
+        game = kids_arcade.create_copy_tune(difficulty=self._arcade_difficulty())
+        game.paused = True
+        speaker = getattr(self, "speaker", None)
+        if speaker is not None:
+            speaker.stop()
+        self._start_mini_arcade("copy_the_tune", game)
+
+    def _release_tune(self, serial):
+        """Let the tune continue once this round's speech is ready or finished."""
+        if serial != getattr(self, "_tune_serial", 0) or self.mode != "copy_the_tune":
+            return False
+        game = self.copy_the_tune_widget.game
+        if game is not None:
+            game.paused = False
+        return False
+
+    def _prepare_tune_round(self):
+        """Load this round's letter clips before the sequence starts."""
+        game = self.copy_the_tune_widget.game
+        if game is None:
+            return
+        game.paused = True
+        self._tune_serial = getattr(self, "_tune_serial", 0) + 1
+        serial = self._tune_serial
+        speaker = getattr(self, "speaker", None)
+        phrases = [kids_arcade.letter_voice_text(char) for char in game.sequence]
+        warmer = getattr(speaker, "prepare_letters", None) if speaker is not None else None
+        if warmer is None or not phrases:
+            self._release_tune(serial)
+            return
+        voice = ""
+        picker = getattr(speaker, "random_voice", None)
+        if picker is not None:
+            try:
+                voice = picker(phrases[0]) or ""
+            except Exception:
+                voice = ""
+        warmer(voice, phrases, on_done=lambda: self._release_tune(serial))
+        GLib.timeout_add(4000, lambda: self._release_tune(serial))
+
+    def _speak_tune_letter(self, char):
+        """Speak one lit letter, and hold the next flash until that clip ends."""
+        game = self.copy_the_tune_widget.game
+        if game is None:
+            return
+        game.paused = True
+        self._tune_serial = getattr(self, "_tune_serial", 0) + 1
+        serial = self._tune_serial
+        self._say_arcade_letter(char, on_done=lambda: self._release_tune(serial))
+        GLib.timeout_add(2500, lambda: self._release_tune(serial))
 
     def _on_mini_arcade_events(self, events):
         if self.mode == "balloon_pop":
@@ -3921,11 +3974,14 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         if self.mode == "copy_the_tune":
             for kind, value in events:
-                if kind == "lit":
-                    self._say_arcade_letter(value)
+                if kind == "show":
+                    self._prepare_tune_round()
+                elif kind == "lit":
+                    self._speak_tune_letter(value)
                     self._play_arcade_sound(kids_arcade.tune_hit_sound(self.copy_the_tune_widget.game))
                 elif kind == "grew":
                     self._play_arcade_sound("pew_boom")
+            return
 
     def _update_star_count(self):
         """Update the star count display."""

@@ -870,6 +870,18 @@ class TestCopyTheTune(unittest.TestCase):
             update_copy_tune(game, 0.1)
         self.fail("the tune never finished showing")
 
+    def test_a_paused_show_waits_for_the_letter(self):
+        from kids_arcade import create_copy_tune, update_copy_tune
+
+        game = create_copy_tune(difficulty="beginner", seed=12)
+        game.paused = True
+        update_copy_tune(game, 2.0)
+        self.assertEqual(game.phase, "show")
+        self.assertEqual(game.lit, "")
+        game.paused = False
+        self._finish_show(game)
+        self.assertEqual(game.phase, "input")
+
     def test_starts_with_two_home_row_letters(self):
         from kids_arcade import HOME_ROW, create_copy_tune
 

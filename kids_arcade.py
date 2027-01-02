@@ -1400,6 +1400,7 @@ class CopyTuneState:
     timer: float = 0.4
     lit: str = ""
     score: int = 0
+    paused: bool = False
     rng: random.Random = field(default_factory=random.Random)
     sound_rng: random.Random = field(default_factory=random.Random)
     events: list = field(default_factory=list)
@@ -1442,6 +1443,8 @@ def _start_tune_show(state: CopyTuneState):
 
 def update_copy_tune(state: CopyTuneState, dt: float):
     """Light each letter in turn, then wait for the child to type it back."""
+    if state.paused:
+        return
     if dt < 0 or state.phase != "show":
         if state.lit and state.phase != "show":
             state.timer -= dt
