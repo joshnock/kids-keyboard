@@ -613,5 +613,90 @@ class TestWhackAMole(unittest.TestCase):
         self.assertEqual(backgrounds, set(WHACK_BACKGROUNDS))
 
 
+class TestBalloonPop(unittest.TestCase):
+    """Balloon Pop has no fail state. A missed balloon just floats away."""
+
+    def test_balloons_float_up_and_leave_without_a_penalty(self):
+        from kids_arcade import create_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=3)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        self.assertEqual(len(game.balloons), 1)
+        balloon = game.balloons[0]
+        start_y = balloon.y
+        update_balloon_pop(game, 1.0)
+        self.assertLess(balloon.y, start_y)
+        balloon.y = -0.2
+        game.spawn_timer = 999
+        update_balloon_pop(game, 0.05)
+        self.assertEqual(game.balloons, [])
+        self.assertEqual(game.score, 0)
+
+    def test_typing_a_letter_pops_its_balloon(self):
+        from kids_arcade import create_balloon_pop, type_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=4)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        balloon = game.balloons[0]
+        self.assertFalse(type_balloon_pop(game, balloon.char.lower()))
+        self.assertEqual(game.score, 0)
+        balloon.y = 0.6
+        self.assertTrue(type_balloon_pop(game, balloon.char.lower()))
+        self.assertTrue(balloon.popping)
+        self.assertEqual(game.score, 1)
+        self.assertFalse(type_balloon_pop(game, "q" if balloon.char.lower() != "q" else "x"))
+        self.assertEqual(game.score, 1)
+
+    def test_beginner_balloons_are_uppercase(self):
+        from kids_arcade import create_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=5)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        self.assertTrue(game.balloons[0].char.isupper())
+
+    def test_a_balloon_outside_the_playfield_cannot_be_popped(self):
+        from kids_arcade import create_balloon_pop, type_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=6)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        balloon = game.balloons[0]
+        balloon.y = 1.2
+        self.assertFalse(type_balloon_pop(game, balloon.char))
+        balloon.y = -0.4
+        self.assertFalse(type_balloon_pop(game, balloon.char))
+        self.assertEqual(game.score, 0)
+        balloon.y = 0.98
+        self.assertTrue(type_balloon_pop(game, balloon.char))
+
+    def test_missing_balloon_art_falls_back(self):
+        from kids_arcade import arcade_measurements, arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("balloon_pop", "balloon", root="/tmp/kids-no-such-art"))
+        self.assertIsNone(arcade_measurements("balloon_pop", root="/tmp/kids-no-such-art"))
+
+    def test_balloon_letter_boxes_come_from_measurements(self):
+        from kids_arcade import arcade_measurements, balloon_pace
+
+        data = arcade_measurements("balloon_pop")
+        self.assertIsNotNone(data)
+        rest = data["letter_boxes"]["rest"]["1x"]
+        left = data["letter_boxes"]["wobble_left"]["1x"]
+        right = data["letter_boxes"]["wobble_right"]["1x"]
+        self.assertEqual((rest["x"], rest["y"], rest["w"], rest["h"]), (60, 44, 120, 132))
+        self.assertEqual((left["x"], left["y"]), (48, 44))
+        self.assertEqual((right["x"], right["y"]), (72, 45))
+        self.assertEqual(data["recommended_scale"], 1.05)
+        self.assertEqual(data["recommended_max_balloons"], 4)
+        self.assertEqual(data["pop_burst_strip"]["frames"], 5)
+        self.assertLessEqual(balloon_pace("advanced")["max_up"], data["recommended_max_balloons"])
+        sky = data["letter"]["per_balloon"]["sky"]
+        self.assertEqual(sky["colour"], "#FFFFFF")
+        self.assertEqual(sky["outline"], "#2C2416")
+
+
 if __name__ == "__main__":
     unittest.main()

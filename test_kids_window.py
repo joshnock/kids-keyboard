@@ -1858,8 +1858,8 @@ def main_arcade_gallery():
                 win.is_window_active = True
                 win._letters_ready()
                 _open_arcade_list(win)
-                if len(win.arcade_tiles) != 2:
-                    raise RuntimeError(f"Expected 2 games, got {len(win.arcade_tiles)}")
+                if len(win.arcade_tiles) != 3:
+                    raise RuntimeError(f"Expected 3 games, got {len(win.arcade_tiles)}")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -1979,6 +1979,78 @@ def main_difficulty_persist():
 
         app.connect("activate", activate)
         app.run(["kids-typing-difficulty-persist"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_balloon():
+    """Balloon Pop: a typed letter pops, a missed balloon leaves, Escape returns."""
+    import shutil
+    import tempfile
+    import kids_arcade
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-balloon-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-balloon")
+        app = Gtk.Application(application_id="kids.typing.balloon")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(2)
+                if win.mode != "balloon_pop":
+                    raise RuntimeError(f"Should be in balloon_pop, got {win.mode}")
+                widget = win.balloon_pop_widget
+                game = widget.game
+                game.spawn_timer = 0
+                balloon = None
+                for _ in range(30):
+                    pump(0.1)
+                    live = [
+                        item
+                        for item in game.balloons
+                        if not item.popping and kids_arcade.balloon_visible(item)
+                    ]
+                    if live:
+                        balloon = live[0]
+                        break
+                if balloon is None:
+                    raise RuntimeError("the game loop did not release a balloon")
+                tap(win, letter_key(balloon.char.lower()), 38)
+                if not balloon.popping or game.score != 1:
+                    raise RuntimeError("typing the balloon letter did not pop it")
+                if kids_arcade.letter_voice_text(balloon.char) not in win.speaker.said:
+                    raise RuntimeError(f"popped letter was not spoken: {win.speaker.said}")
+                wrong = "q" if balloon.char.lower() != "q" else "x"
+                tap(win, letter_key(wrong), 24)
+                if win.mode != "balloon_pop" or game.score != 1:
+                    raise RuntimeError("a wrong key should change nothing")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop the game and return to the gallery")
+                failed["v"] = ""
+                print("BALLOON_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"BALLOON_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-balloon"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -2648,7 +2720,7 @@ if __name__ == "__main__":
         # Whack-a-Mole checks. They need their own processes because GTK can
         # run one app.
         if os.environ.get("KIDS_CI") == "1":
-            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack"):
+            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon"):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
@@ -2656,6 +2728,8 @@ if __name__ == "__main__":
         main_difficulty_persist()
     elif "--whack" in sys.argv:
         main_whack()
+    elif "--balloon" in sys.argv:
+        main_balloon()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:

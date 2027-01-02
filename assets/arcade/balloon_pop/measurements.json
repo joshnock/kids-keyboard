@@ -1,0 +1,1511 @@
+{
+  "canvas_1x": [
+    240,
+    340
+  ],
+  "canvas_2x": [
+    480,
+    680
+  ],
+  "anchor_1x": {
+    "knot_centre": [
+      120,
+      226
+    ]
+  },
+  "anchor_2x": {
+    "knot_centre": [
+      240,
+      452
+    ]
+  },
+  "wobble_degrees": {
+    "rest": 0.0,
+    "wobble_left": -6.0,
+    "wobble_right": 6.0
+  },
+  "letter_boxes": {
+    "rest": {
+      "1x": {
+        "x": 60,
+        "y": 44,
+        "w": 120,
+        "h": 132,
+        "cx": 120.0,
+        "cy": 110.0
+      },
+      "2x": {
+        "x": 120,
+        "y": 88,
+        "w": 240,
+        "h": 264,
+        "cx": 240,
+        "cy": 220
+      }
+    },
+    "wobble_left": {
+      "1x": {
+        "x": 48,
+        "y": 44,
+        "w": 120,
+        "h": 132,
+        "cx": 108.0,
+        "cy": 110.0
+      },
+      "2x": {
+        "x": 96,
+        "y": 88,
+        "w": 240,
+        "h": 264,
+        "cx": 216,
+        "cy": 220
+      }
+    },
+    "wobble_right": {
+      "1x": {
+        "x": 72,
+        "y": 45,
+        "w": 120,
+        "h": 132,
+        "cx": 132.0,
+        "cy": 111.0
+      },
+      "2x": {
+        "x": 144,
+        "y": 90,
+        "w": 240,
+        "h": 264,
+        "cx": 264,
+        "cy": 222
+      }
+    }
+  },
+  "recommended_scale": 1.05,
+  "recommended_scale_range": [
+    1.0,
+    1.1
+  ],
+  "recommended_max_balloons": 4,
+  "sprites": {
+    "pink/rest": {
+      "fill": "#FF9CCB",
+      "knot_shade": "#F27CB4",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "pink/wobble_left": {
+      "fill": "#FF9CCB",
+      "knot_shade": "#F27CB4",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "pink/wobble_right": {
+      "fill": "#FF9CCB",
+      "knot_shade": "#F27CB4",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "sky/rest": {
+      "fill": "#5BA8F5",
+      "knot_shade": "#3E86D9",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#FFFFFF",
+        "outline": "#2C2416"
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "sky/wobble_left": {
+      "fill": "#5BA8F5",
+      "knot_shade": "#3E86D9",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#FFFFFF",
+        "outline": "#2C2416"
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "sky/wobble_right": {
+      "fill": "#5BA8F5",
+      "knot_shade": "#3E86D9",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#FFFFFF",
+        "outline": "#2C2416"
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "mint/rest": {
+      "fill": "#7FE3B5",
+      "knot_shade": "#55CC98",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "mint/wobble_left": {
+      "fill": "#7FE3B5",
+      "knot_shade": "#55CC98",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "mint/wobble_right": {
+      "fill": "#7FE3B5",
+      "knot_shade": "#55CC98",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lemon/rest": {
+      "fill": "#FFE066",
+      "knot_shade": "#F2C93C",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lemon/wobble_left": {
+      "fill": "#FFE066",
+      "knot_shade": "#F2C93C",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lemon/wobble_right": {
+      "fill": "#FFE066",
+      "knot_shade": "#F2C93C",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lilac/rest": {
+      "fill": "#C9B3FF",
+      "knot_shade": "#A98FF0",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lilac/wobble_left": {
+      "fill": "#C9B3FF",
+      "knot_shade": "#A98FF0",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "lilac/wobble_right": {
+      "fill": "#C9B3FF",
+      "knot_shade": "#A98FF0",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "peach/rest": {
+      "fill": "#FFBE8F",
+      "knot_shade": "#F29E63",
+      "letter_box": {
+        "1x": {
+          "x": 60,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 120.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 120,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 240,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "peach/wobble_left": {
+      "fill": "#FFBE8F",
+      "knot_shade": "#F29E63",
+      "letter_box": {
+        "1x": {
+          "x": 48,
+          "y": 44,
+          "w": 120,
+          "h": 132,
+          "cx": 108.0,
+          "cy": 110.0
+        },
+        "2x": {
+          "x": 96,
+          "y": 88,
+          "w": 240,
+          "h": 264,
+          "cx": 216,
+          "cy": 220
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    },
+    "peach/wobble_right": {
+      "fill": "#FFBE8F",
+      "knot_shade": "#F29E63",
+      "letter_box": {
+        "1x": {
+          "x": 72,
+          "y": 45,
+          "w": 120,
+          "h": 132,
+          "cx": 132.0,
+          "cy": 111.0
+        },
+        "2x": {
+          "x": 144,
+          "y": 90,
+          "w": 240,
+          "h": 264,
+          "cx": 264,
+          "cy": 222
+        }
+      },
+      "letter": {
+        "colour": "#2C2416",
+        "outline": null
+      },
+      "letter_box_flat_1x": true,
+      "corner_alpha_1x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_1x": [
+        240,
+        340
+      ],
+      "letter_box_flat_2x": true,
+      "corner_alpha_2x": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "size_2x": [
+        480,
+        680
+      ],
+      "knot_centre_x_2x": 239.5,
+      "knot_bottom_y_2x": 465
+    }
+  },
+  "checks": {
+    "letter_boxes_flat_everywhere": true,
+    "knot_centre_x_2x_range": [
+      239.5,
+      239.5
+    ],
+    "knot_bottom_y_2x_values": [
+      465
+    ],
+    "same_canvas": true,
+    "transparent_corners": true,
+    "transparent_edges": true,
+    "alphabet_fits_letter_box": true,
+    "minimum_contrast_met": true,
+    "all_passed": true
+  },
+  "letter": {
+    "colour": "#2C2416",
+    "size_factor_of_box_height": 0.86,
+    "contrast": {
+      "pink": 7.93,
+      "sky": 15.32,
+      "mint": 9.89,
+      "lemon": 11.75,
+      "lilac": 8.3,
+      "peach": 9.49
+    },
+    "per_balloon": {
+      "pink": {
+        "colour": "#2C2416",
+        "outline": null,
+        "fill": "#FF9CCB",
+        "contrast_against_fill": 7.93,
+        "contrast": 7.93,
+        "contrast_basis": "ink letter against balloon fill"
+      },
+      "sky": {
+        "colour": "#FFFFFF",
+        "outline": "#2C2416",
+        "fill": "#5BA8F5",
+        "contrast_against_fill": 2.51,
+        "contrast": 15.32,
+        "contrast_basis": "white letter against its own ink outline (required)",
+        "outline_contrast_against_fill": 6.1,
+        "ink_contrast_against_fill": 6.1,
+        "outline_width_per_side": "0.05 x font size"
+      },
+      "mint": {
+        "colour": "#2C2416",
+        "outline": null,
+        "fill": "#7FE3B5",
+        "contrast_against_fill": 9.89,
+        "contrast": 9.89,
+        "contrast_basis": "ink letter against balloon fill"
+      },
+      "lemon": {
+        "colour": "#2C2416",
+        "outline": null,
+        "fill": "#FFE066",
+        "contrast_against_fill": 11.75,
+        "contrast": 11.75,
+        "contrast_basis": "ink letter against balloon fill"
+      },
+      "lilac": {
+        "colour": "#2C2416",
+        "outline": null,
+        "fill": "#C9B3FF",
+        "contrast_against_fill": 8.3,
+        "contrast": 8.3,
+        "contrast_basis": "ink letter against balloon fill"
+      },
+      "peach": {
+        "colour": "#2C2416",
+        "outline": null,
+        "fill": "#FFBE8F",
+        "contrast_against_fill": 9.49,
+        "contrast": 9.49,
+        "contrast_basis": "ink letter against balloon fill"
+      }
+    },
+    "on_screen_glyph_heights": {
+      "1.0": {
+        "min_glyph_height": 71,
+        "max_glyph_height": 107,
+        "typical_A_glyph_height": 84
+      },
+      "1.05": {
+        "min_glyph_height": 74,
+        "max_glyph_height": 112,
+        "typical_A_glyph_height": 87
+      },
+      "1.1": {
+        "min_glyph_height": 78,
+        "max_glyph_height": 117,
+        "typical_A_glyph_height": 92
+      }
+    },
+    "alphabet": {
+      "pink": {
+        "A": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "B": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "C": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "D": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "E": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "F": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "G": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "H": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "I": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "J": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "K": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "L": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "M": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "N": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "O": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "P": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "Q": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 107
+        },
+        "R": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "S": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "T": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "U": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "V": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "W": {
+          "font_size_at_scale_1": 97,
+          "glyph_height_at_scale_1": 71
+        },
+        "X": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "Y": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "Z": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        }
+      },
+      "sky": {
+        "A": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "B": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "C": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "D": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "E": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "F": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "G": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "H": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "I": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "J": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "K": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "L": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        },
+        "M": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "N": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "O": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "P": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "Q": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 107
+        },
+        "R": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "S": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "T": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 83
+        },
+        "U": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "V": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "W": {
+          "font_size_at_scale_1": 97,
+          "glyph_height_at_scale_1": 71
+        },
+        "X": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "Y": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 84
+        },
+        "Z": {
+          "font_size_at_scale_1": 114,
+          "glyph_height_at_scale_1": 81
+        }
+      }
+    }
+  },
+  "pop_burst_strip": {
+    "size_1x": [
+      1600,
+      320
+    ],
+    "size_2x": [
+      3200,
+      640
+    ],
+    "frames": 5,
+    "frame_1x": [
+      320,
+      320
+    ],
+    "frame_centre_1x": [
+      160,
+      160
+    ],
+    "placement": "centre the frame on the balloon body centre: knot + (0, -114) at 1x, times scale"
+  },
+  "backgrounds": {
+    "bg_sky_day": {
+      "size": [
+        1280,
+        800
+      ],
+      "play_area_mean_luma": 208.1,
+      "play_area_luma_std": 13.0,
+      "play_area_mean_block_std": 1.67,
+      "coral_pct": 0.0
+    },
+    "bg_sky_morning": {
+      "size": [
+        1280,
+        800
+      ],
+      "play_area_mean_luma": 234.4,
+      "play_area_luma_std": 5.5,
+      "play_area_mean_block_std": 0.93,
+      "coral_pct": 0.0
+    }
+  },
+  "preview_letters": {
+    "preview_sky_day.png": [
+      {
+        "char": "B",
+        "colour": "sky",
+        "scale": 1.05,
+        "font_size": 119,
+        "glyph_height": 84,
+        "outer_bounds": [
+          129.4,
+          195.5,
+          225.4,
+          291.5
+        ],
+        "box_bounds": [
+          114.4,
+          174.2,
+          240.4,
+          312.8
+        ],
+        "frame": "wobble_left"
+      },
+      {
+        "char": "T",
+        "colour": "lemon",
+        "scale": 1.0,
+        "font_size": 114,
+        "glyph_height": 83,
+        "outer_bounds": [
+          902.5,
+          142.5,
+          977.5,
+          225.5
+        ],
+        "box_bounds": [
+          880.0,
+          118.0,
+          1000.0,
+          250.0
+        ],
+        "frame": "rest"
+      },
+      {
+        "char": "M",
+        "colour": "mint",
+        "scale": 1.1,
+        "font_size": 125,
+        "glyph_height": 92,
+        "outer_bounds": [
+          447.7,
+          487.1,
+          558.7,
+          579.1
+        ],
+        "box_bounds": [
+          437.2,
+          460.5,
+          569.2,
+          605.7
+        ],
+        "frame": "wobble_right"
+      },
+      {
+        "char": "P",
+        "colour": "peach",
+        "scale": 1.05,
+        "font_size": 119,
+        "glyph_height": 86,
+        "outer_bounds": [
+          860.0,
+          500.5,
+          940.0,
+          586.5
+        ],
+        "box_bounds": [
+          837.0,
+          474.2,
+          963.0,
+          612.8
+        ],
+        "frame": "rest"
+      }
+    ],
+    "preview_sky_morning.png": [
+      {
+        "char": "A",
+        "colour": "pink",
+        "scale": 1.05,
+        "font_size": 119,
+        "glyph_height": 87,
+        "outer_bounds": [
+          134.5,
+          455.0,
+          225.5,
+          542.0
+        ],
+        "box_bounds": [
+          117.0,
+          429.2,
+          243.0,
+          567.8
+        ],
+        "frame": "rest"
+      },
+      {
+        "char": "E",
+        "colour": "lilac",
+        "scale": 1.0,
+        "font_size": 114,
+        "glyph_height": 81,
+        "outer_bounds": [
+          427.0,
+          144.5,
+          497.0,
+          225.5
+        ],
+        "box_bounds": [
+          402.0,
+          119.0,
+          522.0,
+          251.0
+        ],
+        "frame": "wobble_right"
+      },
+      {
+        "char": "K",
+        "colour": "sky",
+        "scale": 1.05,
+        "font_size": 119,
+        "glyph_height": 87,
+        "outer_bounds": [
+          761.5,
+          459.0,
+          858.5,
+          558.0
+        ],
+        "box_bounds": [
+          747.0,
+          439.2,
+          873.0,
+          577.8
+        ],
+        "frame": "rest"
+      },
+      {
+        "char": "W",
+        "colour": "lemon",
+        "scale": 1.1,
+        "font_size": 107,
+        "glyph_height": 78,
+        "outer_bounds": [
+          1026.3,
+          223.0,
+          1147.3,
+          301.0
+        ],
+        "box_bounds": [
+          1020.8,
+          189.4,
+          1152.8,
+          334.6
+        ],
+        "frame": "wobble_left"
+      }
+    ]
+  }
+}
