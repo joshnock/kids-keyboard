@@ -1824,9 +1824,7 @@ def _paint_anchored(ctx, pixbuf, canvas, anchor, kx, ky, scale, flip=False):
     ctx.scale(scale, scale)
     if flip:
         ctx.scale(-1, 1)
-        ctx.translate(-(canvas[0] - anchor[0]), -anchor[1])
-    else:
-        ctx.translate(-anchor[0], -anchor[1])
+    ctx.translate(-anchor[0], -anchor[1])
     ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
     Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
     source = ctx.get_source()
@@ -2087,7 +2085,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         return self.picture
 
     def _draw_fishing(self, ctx, width, height):
-        background = self.sprites.get("background")
+        background = self.sprites.get("backgrounds/bg_sunny_pond") or self.sprites.get("background")
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
@@ -2100,18 +2098,22 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if self.game is None:
             return
         view = kids_arcade.get_fishing_state(self.game)
-        picture = self._fishing_picture(view["word"])
-        pic_size = min(width, height) * 0.22
-        if picture is not None:
-            _paint_sprite(ctx, picture, width / 2, height * 0.16, pic_size)
-        else:
-            ctx.set_source_rgb(0.12, 0.1, 0.08)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(36)
-            label = view["word"] or ""
-            extents = ctx.text_extents(label)
-            ctx.move_to(width / 2 - extents.width / 2, height * 0.16)
-            ctx.show_text(label)
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        fish_meas = meas.get("fish") or {}
+        canvas = fish_meas.get("canvas_1x") or [256, 192]
+        anchor = (fish_meas.get("anchor_1x") or {}).get("body_centre") or [140, 96]
+        fish_scale = 0.85 * fit
+        sprites = fish_meas.get("sprites") or {}
+        sample = next(iter(sprites.values()), {})
+        letter_box = (sample.get("letter_box") or {}).get("1x") or {
+            "cx": 130.0,
+            "cy": 96.0,
+            "w": 84,
+            "h": 82,
+        }
+        letter_size = float((sample.get("letter_box") or {}).get("recommended_font_px_1x") or 69)
+        letter_fill = (sample.get("letter_box") or {}).get("letter_color") or "#2C2416"
         wiggle = 0.0
         if view["wiggle"] > 0:
             wiggle = math.sin(view["wiggle"] * 28) * 10
@@ -2119,13 +2121,21 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             x = fish["x"] * width + wiggle
             y = fish["y"] * height
             size = min(width, height) * 0.16
-            sprite = self.sprites.get("fish")
-            if not _paint_sprite(ctx, sprite, x, y, size):
+            facing_left = fish["direction"] < 0
+            frame = "swim2" if int(fish.get("bob", 0) / 0.32) % 2 else "swim1"
+            if view["catching"] and fish["char"].upper() == (view["word"] or " ")[0].upper():
+                frame = "caught"
+            art = fish.get("art") or "sunny"
+            sprite = self.sprites.get(f"fish/fish_{art}_{frame}") or self.sprites.get("fish")
+            painted = sprite is not None and _paint_anchored(
+                ctx, sprite, canvas, anchor, x, y, fish_scale, flip=facing_left
+            )
+            if not painted:
                 red, green, blue = fish["color"]
                 ctx.set_source_rgb(red, green, blue)
                 ctx.save()
                 ctx.translate(x, y)
-                if fish["direction"] < 0:
+                if facing_left:
                     ctx.scale(-1, 1)
                 ctx.scale(size * 0.55, size * 0.32)
                 ctx.arc(0, 0, 1, 0, math.tau)
@@ -2138,29 +2148,92 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.line_to(x + tail * size * 0.68, y + size * 0.16)
                 ctx.close_path()
                 ctx.fill()
-                ctx.set_source_rgb(0.12, 0.1, 0.08)
-                ctx.arc(x - fish["direction"] * size * 0.22, y - size * 0.04, size * 0.035, 0, math.tau)
-                ctx.fill()
-            ctx.set_source_rgb(0.12, 0.1, 0.08)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(size * 0.38)
-            extents = ctx.text_extents(fish["char"])
-            ctx.move_to(x - extents.width / 2 - extents.x_bearing, y - extents.height / 2 - extents.y_bearing)
-            ctx.show_text(fish["char"])
+            letter_cx = letter_box["cx"]
+            if facing_left:
+                letter_cx = canvas[0] - letter_cx
+            _draw_arcade_text(
+                ctx,
+                fish["char"],
+                x + (letter_cx - anchor[0]) * fish_scale,
+                y + (letter_box["cy"] - anchor[1]) * fish_scale,
+                letter_size * fish_scale,
+                letter_box["w"] * fish_scale * 0.92,
+                letter_box["h"] * fish_scale,
+                letter_fill,
+            )
+            if frame == "caught":
+                splash = self.sprites.get("fx/catch_splash")
+                if splash is not None:
+                    _paint_anchored(ctx, splash, [256, 192], [128, 96], x, y, fish_scale)
+        self._draw_fishing_prompt(ctx, view, width, height, fit)
         if view["catching"] and view["phrase"]:
-            ctx.set_source_rgb(1, 0.96, 0.75)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(40)
-            extents = ctx.text_extents(view["phrase"])
-            ctx.move_to(width / 2 - extents.width / 2, height * 0.34)
-            ctx.show_text(view["phrase"])
+            frame = meas.get("prompt_frame") or {}
+            strip = (frame.get("label_strip_box") or {})
+            _draw_arcade_text(
+                ctx,
+                view["phrase"],
+                width / 2,
+                height * 0.34,
+                40 * fit,
+                width * 0.7,
+                48 * fit,
+                "#2C2416",
+            )
         label = f"Fish {view['score']}"
-        ctx.set_source_rgb(0.12, 0.1, 0.08)
-        ctx.select_font_face("Sans", 0, 1)
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        _select_arcade_font(ctx)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
         ctx.move_to(width - extents.width - 20, 46)
         ctx.show_text(label)
+
+    def _draw_fishing_prompt(self, ctx, view, width, height, fit):
+        meas = (self.measurements or {}).get("prompt_frame") or {}
+        frame = self.sprites.get("ui/prompt_frame")
+        canvas = meas.get("canvas_1x") or [320, 376]
+        box = (meas.get("picture_box") or {}).get("1x") or {"x": 41, "y": 41, "w": 238, "h": 238, "cx": 160, "cy": 160}
+        scale = 0.68 * fit
+        ox, oy = 28 * fit, 22 * fit
+        if frame is not None:
+            _paint_anchored(ctx, frame, canvas, [0, 0], ox, oy, scale)
+        picture = self._fishing_picture(view["word"])
+        pic_cx = ox + box["cx"] * scale
+        pic_cy = oy + box["cy"] * scale
+        if picture is not None:
+            pic_scale = float(meas.get("word_picture_256_scale") or 0.85)
+            if picture.get_width() >= 512:
+                pic_scale = float(meas.get("word_picture_512_scale_1x") or 0.42)
+            draw = pic_scale * scale
+            ctx.save()
+            ctx.translate(pic_cx, pic_cy)
+            ctx.scale(draw, draw)
+            Gdk.cairo_set_source_pixbuf(
+                ctx, picture, -picture.get_width() / 2, -picture.get_height() / 2
+            )
+            ctx.paint()
+            ctx.restore()
+        elif frame is None:
+            pic_size = min(width, height) * 0.22
+            ctx.set_source_rgb(0.12, 0.1, 0.08)
+            _select_arcade_font(ctx)
+            ctx.set_font_size(36)
+            label = view["word"] or ""
+            extents = ctx.text_extents(label)
+            ctx.move_to(width / 2 - extents.width / 2, height * 0.16)
+            ctx.show_text(label)
+        strip = (meas.get("label_strip_box") or {}).get("1x")
+        if strip and view.get("word"):
+            font = float((meas.get("label_strip_box") or {}).get("recommended_font_px_1x") or 35)
+            _draw_arcade_text(
+                ctx,
+                view["word"].upper(),
+                ox + strip["cx"] * scale,
+                oy + strip["cy"] * scale,
+                font * scale,
+                strip["w"] * scale * 0.92,
+                strip["h"] * scale,
+                (meas.get("label_strip_box") or {}).get("letter_color") or "#2C2416",
+            )
 
 
 class KidsWindow(Gtk.ApplicationWindow):

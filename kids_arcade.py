@@ -953,6 +953,7 @@ FISH_COLORS = (
     (0.95, 0.78, 0.28),
     (0.62, 0.48, 0.90),
 )
+FISH_ART = ("peach", "sky", "sunny", "lilac")
 FISHING_FALLBACK_WORDS = ("cat", "dog", "sun", "fish", "pig", "hat", "fox", "hen")
 FISHING_CATCH_SECONDS = 1.1
 FISHING_WIGGLE_SECONDS = 0.45
@@ -968,6 +969,7 @@ class Fish:
     direction: int
     color: tuple
     bob: float = 0.0
+    art: str = "sunny"
 
 
 @dataclass
@@ -1048,6 +1050,7 @@ def deal_fishing_round(state: LetterFishingState):
     lanes = (0.42, 0.58, 0.74, 0.86)
     for index, letter in enumerate(letters):
         direction = 1 if index % 2 == 0 else -1
+        color_index = state.rng.randrange(len(FISH_COLORS))
         state.fish.append(
             Fish(
                 char=_fishing_letter(letter, state.difficulty, state.rng),
@@ -1055,8 +1058,9 @@ def deal_fishing_round(state: LetterFishingState):
                 y=lanes[index],
                 speed=state.rng.uniform(0.08, 0.14),
                 direction=direction,
-                color=state.rng.choice(FISH_COLORS),
+                color=FISH_COLORS[color_index],
                 bob=state.rng.uniform(0.0, math.tau),
+                art=FISH_ART[color_index],
             )
         )
     state.events.append(("round", state.word))
@@ -1115,6 +1119,8 @@ def get_fishing_state(state: LetterFishingState) -> dict:
                 "y": fish.y + math.sin(fish.bob) * 0.012,
                 "direction": fish.direction,
                 "color": fish.color,
+                "art": fish.art,
+                "bob": fish.bob,
             }
         )
     return {

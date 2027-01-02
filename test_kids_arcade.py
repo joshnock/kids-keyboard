@@ -777,6 +777,18 @@ class TestLetterFishing(unittest.TestCase):
 
         self.assertIsNone(arcade_sprite_path("letter_fishing", "fish", root="/tmp/kids-no-such-art"))
 
+    def test_flipped_fish_letter_centre_comes_from_measurements(self):
+        from kids_arcade import arcade_measurements
+
+        data = arcade_measurements("letter_fishing")
+        box = data["fish"]["sprites"]["fish_sunny_swim1"]["letter_box"]["1x"]
+        canvas_w = data["fish"]["canvas_1x"][0]
+        self.assertEqual(box["cx"], 130.0)
+        self.assertEqual(canvas_w - box["cx"], 126.0)
+        picture = data["prompt_frame"]["picture_box"]["1x"]
+        self.assertEqual((picture["x"], picture["y"], picture["w"], picture["h"]), (41, 41, 238, 238))
+        self.assertEqual(data["prompt_frame"]["word_picture_256_scale"], 0.85)
+
 
 if __name__ == "__main__":
     unittest.main()
