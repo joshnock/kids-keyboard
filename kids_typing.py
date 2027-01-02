@@ -1881,6 +1881,41 @@ def _paint_strip_frame(ctx, pixbuf, frame, frames, cx, cy, frame_size, scale):
     return True
 
 
+def _paint_rotated(ctx, pixbuf, canvas, anchor, kx, ky, scale, angle):
+    """Draw a sprite rotated around its anchor. Angle 0 points up."""
+    if pixbuf is None or not canvas or scale <= 0:
+        return False
+    factor = pixbuf.get_width() / max(canvas[0], 1)
+    ctx.save()
+    ctx.translate(kx, ky)
+    ctx.rotate(angle)
+    ctx.scale(scale, scale)
+    ctx.translate(-anchor[0], -anchor[1])
+    ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
+    Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+    source = ctx.get_source()
+    if source is not None:
+        source.set_filter(cairo.FILTER_GOOD)
+    ctx.paint()
+    ctx.restore()
+    return True
+
+
+def _paint_stretched(ctx, pixbuf, canvas, x, y, width, height):
+    """Draw a sprite stretched to a 1x rectangle, used for the capsule middle."""
+    if pixbuf is None or not canvas:
+        return False
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(width / max(canvas[0], 1), height / max(canvas[1], 1))
+    factor = pixbuf.get_width() / max(canvas[0], 1)
+    ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
+    Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+    ctx.paint()
+    ctx.restore()
+    return True
+
+
 def _paint_sprite(ctx, pixbuf, cx, cy, size):
     if pixbuf is None:
         return False
@@ -2506,7 +2541,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         ctx.show_text(label)
 
     def _draw_rockets(self, ctx, width, height):
-        background = self.sprites.get("background")
+        background = self.sprites.get("backgrounds/bg_dusk_town") or self.sprites.get("background")
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
@@ -2519,42 +2554,77 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if self.game is None:
             return
         view = kids_arcade.get_rockets_state(self.game)
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        capsule_scale = 0.88 * fit
+        sprites = meas.get("sprites") or {}
+        nine = meas.get("nine_slice") or {}
+        font_size = 49 * capsule_scale
+        target = next((item for item in view["words"] if item.get("targeted")), None)
+        aim_x = (target["x"] * width) if target else width / 2
+        aim_y = (target["y"] * height) if target else height * 0.3
+        launch_x = 640 * fit
+        launch_y = 756 * fit
+        pivot_x = 640 * fit
+        pivot_y = 718 * fit
+        angle = math.atan2(aim_x - pivot_x, -(aim_y - pivot_y))
+        turret = self.sprites.get("launcher/launcher_turret")
+        turret_info = sprites.get("launcher_turret") or {}
+        if turret is not None:
+            _paint_rotated(
+                ctx,
+                turret,
+                turret_info.get("size_1x") or [128, 128],
+                turret_info.get("pivot_1x") or [64, 86],
+                pivot_x,
+                pivot_y,
+                0.88 * fit,
+                angle,
+            )
+        base = self.sprites.get("launcher/launcher_base")
+        base_info = sprites.get("launcher_base") or {}
+        if base is not None:
+            _paint_anchored(
+                ctx,
+                base,
+                base_info.get("size_1x") or [200, 120],
+                base_info.get("anchor_1x") or [100, 98],
+                launch_x,
+                launch_y,
+                0.88 * fit,
+            )
+        elif not _paint_sprite(ctx, self.sprites.get("rocket"), width / 2, height * 0.93, 56):
+            ctx.set_source_rgb(0.90, 0.32, 0.28)
+            ctx.move_to(width / 2, height * 0.88)
+            ctx.line_to(width / 2 - 16, height * 0.96)
+            ctx.line_to(width / 2 + 16, height * 0.96)
+            ctx.close_path()
+            ctx.fill()
+        bursts = []
         for item in view["words"]:
             x = item["x"] * width
             y = item["y"] * height
-            letters = item["letters"]
-            typed = item["typed"]
-            size = 36
-            total = 0
-            widths = []
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(size)
-            for char in letters:
-                advance = ctx.text_extents(char).x_advance + 4
-                widths.append(advance)
-                total += advance
-            left = x - total / 2
-            ctx.set_source_rgba(0.08, 0.10, 0.18, 0.72)
-            ctx.rectangle(left - 10, y - 28, total + 16, 42)
-            ctx.fill()
-            cursor = left
-            for index, char in enumerate(letters):
-                if index < typed:
-                    ctx.set_source_rgb(1.0, 0.84, 0.28)
-                else:
-                    ctx.set_source_rgb(1, 1, 1)
-                ctx.move_to(cursor, y)
-                ctx.show_text(char)
-                cursor += widths[index]
+            word = "".join(item["letters"])
+            if not item["hit"] or item.get("flight", 1) < 1:
+                self._draw_rocket_word(ctx, item, x, y, capsule_scale, font_size, meas)
             if item["hit"]:
                 flight = item.get("flight", 1.0)
                 if flight < 1.0:
-                    launch_x = width / 2
-                    launch_y = height * 0.93
-                    rocket_x = launch_x + (x - launch_x) * flight
-                    rocket_y = launch_y + (y - launch_y) * flight
-                    rocket = self.sprites.get("rocket")
-                    if not _paint_sprite(ctx, rocket, rocket_x, rocket_y, 48):
+                    rocket_x = pivot_x + (x - pivot_x) * flight
+                    rocket_y = pivot_y + (y - pivot_y) * flight
+                    rocket_angle = math.atan2(x - pivot_x, -(y - pivot_y))
+                    rocket = self.sprites.get("rocket/rocket") or self.sprites.get("rocket")
+                    rocket_info = sprites.get("rocket") or {}
+                    if not _paint_rotated(
+                        ctx,
+                        rocket,
+                        rocket_info.get("size_1x") or [128, 160],
+                        rocket_info.get("anchor_1x") or [64, 80],
+                        rocket_x,
+                        rocket_y,
+                        0.78 * fit,
+                        rocket_angle,
+                    ):
                         ctx.set_source_rgb(0.95, 0.35, 0.28)
                         ctx.move_to(rocket_x, rocket_y - 16)
                         ctx.line_to(rocket_x - 10, rocket_y + 14)
@@ -2562,25 +2632,139 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                         ctx.close_path()
                         ctx.fill()
                 else:
-                    burst = self.sprites.get("burst")
-                    if not _paint_sprite(ctx, burst, x, y, 54):
-                        ctx.set_source_rgba(1, 0.85, 0.3, 0.9)
-                        ctx.arc(x, y, 22, 0, math.tau)
-                        ctx.fill()
-        if not _paint_sprite(ctx, self.sprites.get("rocket"), width / 2, height * 0.93, 56):
-            ctx.set_source_rgb(0.90, 0.32, 0.28)
-            ctx.move_to(width / 2, height * 0.88)
-            ctx.line_to(width / 2 - 16, height * 0.96)
-            ctx.line_to(width / 2 + 16, height * 0.96)
-            ctx.close_path()
-            ctx.fill()
+                    bursts.append(item)
+        burst_info = sprites.get("confetti_burst_strip") or {}
+        burst = self.sprites.get("fx/confetti_burst_strip") or self.sprites.get("burst")
+        frames = int(burst_info.get("frames") or 6)
+        for item in bursts:
+            x = item["x"] * width
+            y = item["y"] * height
+            elapsed = kids_arcade.ROCKET_HIT_SECONDS - item.get("hit_timer", 0)
+            flight_time = kids_arcade.ROCKET_HIT_SECONDS * kids_arcade.ROCKET_FLIGHT
+            burst_progress = 0.0
+            if kids_arcade.ROCKET_HIT_SECONDS > flight_time:
+                burst_progress = max(0.0, (elapsed - flight_time) / (kids_arcade.ROCKET_HIT_SECONDS - flight_time))
+            frame = min(frames - 1, int(burst_progress * frames))
+            if not _paint_strip_frame(
+                ctx,
+                burst,
+                frame,
+                frames,
+                x,
+                y,
+                burst_info.get("frame_size_1x") or [256, 256],
+                fit,
+            ):
+                ctx.set_source_rgba(1, 0.85, 0.3, 0.9)
+                ctx.arc(x, y, 22, 0, math.tau)
+                ctx.fill()
         label = f"Rockets {view['score']}   Level {view['tier'] + 1}"
         ctx.set_source_rgb(1, 1, 1)
-        ctx.select_font_face("Sans", 0, 1)
+        _select_arcade_font(ctx)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
         ctx.move_to(width - extents.width - 20, 46)
         ctx.show_text(label)
+
+    def _draw_rocket_word(self, ctx, item, x, y, scale, font_size, meas):
+        word = "".join(item["letters"])
+        capsules = meas.get("capsules") or {}
+        nine = meas.get("nine_slice") or {}
+        if len(word) <= 3:
+            info = capsules.get("short") or {}
+            name = "capsules/capsule_short"
+        elif len(word) <= 5:
+            info = capsules.get("medium") or {}
+            name = "capsules/capsule_medium"
+        else:
+            info = None
+            name = None
+        sprite = self.sprites.get(name) if name else None
+        if sprite is not None and info:
+            box = info.get("word_box_1x") or {"cx": 130, "cy": 146, "w": 172, "h": 60}
+            anchor = info.get("anchor_1x") or [box["cx"], box["cy"]]
+            _paint_anchored(ctx, sprite, info.get("canvas_1x") or [260, 200], anchor, x, y, scale)
+            box_cx = x + (box["cx"] - anchor[0]) * scale
+            box_cy = y + (box["cy"] - anchor[1]) * scale
+            box_w = box["w"] * scale
+            box_h = box["h"] * scale
+        else:
+            left = self.sprites.get("capsules/slice_left")
+            mid = self.sprites.get("capsules/slice_mid")
+            right = self.sprites.get("capsules/slice_right")
+            chute = self.sprites.get("capsules/parachute_top")
+            _select_arcade_font(ctx)
+            ctx.set_font_size(font_size)
+            text_w = ctx.text_extents(word).width
+            pad = float(nine.get("horizontal_padding_each_side_1x") or 32)
+            total_w = max(160, text_w / max(scale, 0.01) + pad * 2)
+            body_h = float((nine.get("slice_mid") or {}).get("size_1x", [32, 104])[1])
+            box_y = float(nine.get("word_box_y_1x") or 21)
+            box_h = float(nine.get("word_box_h_1x") or 62)
+            top = y - (box_y + box_h / 2) * scale
+            left_w = float((nine.get("slice_left") or {}).get("size_1x", [48, 104])[0])
+            if left is not None and mid is not None and right is not None:
+                _paint_stretched(ctx, left, [left_w, body_h], x - total_w * scale / 2, top, left_w * scale, body_h * scale)
+                mid_w = total_w - left_w * 2
+                _paint_stretched(
+                    ctx,
+                    mid,
+                    (nine.get("slice_mid") or {}).get("size_1x") or [32, 104],
+                    x - total_w * scale / 2 + left_w * scale,
+                    top,
+                    mid_w * scale,
+                    body_h * scale,
+                )
+                _paint_stretched(
+                    ctx,
+                    right,
+                    [left_w, body_h],
+                    x + total_w * scale / 2 - left_w * scale,
+                    top,
+                    left_w * scale,
+                    body_h * scale,
+                )
+                if chute is not None:
+                    chute_size = (nine.get("parachute_top") or {}).get("size_1x") or [180, 104]
+                    _paint_anchored(
+                        ctx,
+                        chute,
+                        chute_size,
+                        (nine.get("parachute_top") or {}).get("attach_anchor_1x") or [90, 104],
+                        x,
+                        top + 10 * scale,
+                        scale,
+                    )
+            else:
+                ctx.set_source_rgba(0.08, 0.10, 0.18, 0.72)
+                ctx.rectangle(x - text_w / 2 - 10, y - 28, text_w + 20, 42)
+                ctx.fill()
+            box_cx, box_cy = x, y
+            box_w = (total_w - pad * 2) * scale
+            box_h = box_h * scale
+        typed = item["typed"]
+        letters = item["letters"]
+        shown = "".join(letters)
+        if typed <= 0 or typed >= len(letters):
+            _draw_arcade_text(ctx, shown, box_cx, box_cy, font_size, box_w * 0.96, box_h, "#2C2416")
+            return
+        _select_arcade_font(ctx)
+        size = font_size
+        ctx.set_font_size(size)
+        full = ctx.text_extents(shown)
+        if full.width > box_w * 0.96 and full.width > 0:
+            size *= (box_w * 0.96) / full.width
+            ctx.set_font_size(size)
+            full = ctx.text_extents(shown)
+        left = box_cx - full.width / 2 - full.x_bearing
+        baseline = box_cy - full.y_bearing - full.height / 2
+        prefix = "".join(letters[:typed])
+        tail = "".join(letters[typed:])
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        ctx.move_to(left, baseline)
+        ctx.show_text(prefix)
+        ctx.set_source_rgb(0.62, 0.54, 0.40)
+        ctx.show_text(tail)
 
 
 class KidsWindow(Gtk.ApplicationWindow):

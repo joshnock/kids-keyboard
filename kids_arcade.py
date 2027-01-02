@@ -1721,6 +1721,7 @@ def get_rockets_state(state: WordRocketsState) -> dict:
                 "x": item.x,
                 "y": item.y,
                 "hit": item.hit_timer > 0,
+                "hit_timer": item.hit_timer,
                 "flight": rocket_hit_progress(item),
                 "targeted": state.target is item,
             }
