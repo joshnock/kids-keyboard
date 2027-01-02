@@ -1673,8 +1673,6 @@ def type_word_rockets(state: WordRocketsState, char: str) -> bool:
         return False
     expected = target.word[target.typed].upper()
     if letter != expected:
-        target.typed = 0
-        state.target = None
         state.streak = 0
         state.events.append(("miss", char))
         return False

@@ -972,6 +972,10 @@ class TestWordRockets(unittest.TestCase):
         self.assertTrue(type_word_rockets(game, word.word[0]))
         self.assertEqual(word.typed, 1)
         self.assertIs(game.target, word)
+        wrong = "z" if word.word[1] != "z" else "x"
+        self.assertFalse(type_word_rockets(game, wrong))
+        self.assertEqual(word.typed, 1)
+        self.assertIs(game.target, word)
 
     def test_a_word_reaching_the_ground_is_a_gentle_miss(self):
         from kids_arcade import update_word_rockets
