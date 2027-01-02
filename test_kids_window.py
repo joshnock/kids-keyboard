@@ -2154,9 +2154,8 @@ def main_frog():
                 nxt = [pad for pad in game.pads if pad.row == 0]
                 if len(nxt) < 2:
                     raise RuntimeError("the first row should have lily pads")
-                wrong = "q"
-                if wrong in {pad.char.lower() for pad in nxt}:
-                    wrong = "x"
+                taken = {pad.char.lower() for pad in nxt}
+                wrong = next(letter for letter in "qxzwv" if letter not in taken)
                 tap(win, letter_key(wrong), 24)
                 if game.frog_row != -1 or game.splash <= 0:
                     raise RuntimeError("a wrong letter should splash and leave the frog")

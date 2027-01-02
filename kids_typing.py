@@ -2288,17 +2288,17 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.arc(0, 0, 1, 0, math.tau)
                 ctx.fill()
                 ctx.restore()
-                if pad["next"]:
-                    rx = size * 0.58
-                    ry = size * 0.35
-                    ctx.set_source_rgb(0.98, 0.86, 0.28)
-                    ctx.save()
-                    ctx.translate(x, y)
-                    ctx.scale(rx, ry)
-                    ctx.set_line_width(4 / max(rx, ry))
-                    ctx.arc(0, 0, 1, 0, math.tau)
-                    ctx.stroke()
-                    ctx.restore()
+            if pad["next"]:
+                rx = size * 0.58
+                ry = size * 0.35
+                ctx.set_source_rgb(0.98, 0.86, 0.28)
+                ctx.save()
+                ctx.translate(x, y)
+                ctx.scale(rx, ry)
+                ctx.set_line_width(4 / max(rx, ry))
+                ctx.arc(0, 0, 1, 0, math.tau)
+                ctx.stroke()
+                ctx.restore()
             ctx.set_source_rgb(0.12, 0.1, 0.08)
             ctx.select_font_face("Sans", 0, 1)
             ctx.set_font_size(size * 0.36)

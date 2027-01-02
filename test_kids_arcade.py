@@ -824,10 +824,8 @@ class TestFrogHop(unittest.TestCase):
         game = create_frog_hop(difficulty="beginner", seed=10)
         self._hop_next(game)
         row = game.frog_row
-        wrong = "q"
-        next_letters = {pad.char.upper() for pad in game.pads if pad.row == game.frog_row + 1}
-        if wrong in next_letters:
-            wrong = "x"
+        next_letters = {pad.char.lower() for pad in game.pads if pad.row == game.frog_row + 1}
+        wrong = next(letter for letter in "qxzwv" if letter not in next_letters)
         self.assertFalse(type_frog_hop(game, wrong))
         self.assertEqual(game.frog_row, row)
         self.assertGreater(game.splash, 0)
