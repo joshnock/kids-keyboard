@@ -1540,6 +1540,7 @@ ROCKET_FALL_SECONDS = (18.0, 16.0, 14.0, 12.0, 10.0, 8.5)
 ROCKET_SPAWN = (0.12, 0.16, 0.22, 0.30, 0.40, 0.52)
 ROCKET_WORDS = ("cat", "dog", "sun", "fish", "pig", "hat")
 ROCKET_HIT_SECONDS = 0.55
+ROCKET_FLIGHT = 0.7
 
 
 @dataclass
@@ -1694,6 +1695,17 @@ def type_word_rockets(state: WordRocketsState, char: str) -> bool:
     return True
 
 
+def rocket_hit_progress(item: FallingWord) -> float:
+    """0 at launch, 1 when the rocket reaches the word."""
+    if item.hit_timer <= 0 or ROCKET_HIT_SECONDS <= 0:
+        return 0.0
+    elapsed = ROCKET_HIT_SECONDS - item.hit_timer
+    flight = ROCKET_HIT_SECONDS * ROCKET_FLIGHT
+    if flight <= 0:
+        return 1.0
+    return max(0.0, min(1.0, elapsed / flight))
+
+
 def rocket_hit_sound(state: WordRocketsState) -> str:
     return state.sound_rng.choice(HIT_SOUNDS)
 
@@ -1709,6 +1721,7 @@ def get_rockets_state(state: WordRocketsState) -> dict:
                 "x": item.x,
                 "y": item.y,
                 "hit": item.hit_timer > 0,
+                "flight": rocket_hit_progress(item),
                 "targeted": state.target is item,
             }
         )

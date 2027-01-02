@@ -954,6 +954,15 @@ class TestWordRockets(unittest.TestCase):
         self.assertEqual(game.score, 1)
         self.assertGreater(word.hit_timer, 0)
         self.assertEqual(word.typed, len(word.word))
+        from kids_arcade import get_rockets_state, rocket_hit_progress, update_word_rockets
+
+        self.assertEqual(rocket_hit_progress(word), 0.0)
+        update_word_rockets(game, 0.2)
+        self.assertGreater(rocket_hit_progress(word), 0.0)
+        self.assertLess(rocket_hit_progress(word), 1.0)
+        self.assertFalse(get_rockets_state(game)["words"][0]["flight"] >= 1.0)
+        update_word_rockets(game, 0.3)
+        self.assertEqual(rocket_hit_progress(word), 1.0)
 
     def test_typed_progress_stays_on_the_targeted_word(self):
         from kids_arcade import type_word_rockets

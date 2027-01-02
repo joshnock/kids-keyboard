@@ -2547,19 +2547,26 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.show_text(char)
                 cursor += widths[index]
             if item["hit"]:
-                rocket = self.sprites.get("rocket")
-                if not _paint_sprite(ctx, rocket, x, (y + height * 0.92) / 2, 48):
-                    ctx.set_source_rgb(0.95, 0.35, 0.28)
-                    ctx.move_to(x, y + 18)
-                    ctx.line_to(x - 10, height * 0.90)
-                    ctx.line_to(x + 10, height * 0.90)
-                    ctx.close_path()
-                    ctx.fill()
-                burst = self.sprites.get("burst")
-                if not _paint_sprite(ctx, burst, x, y, 54):
-                    ctx.set_source_rgba(1, 0.85, 0.3, 0.9)
-                    ctx.arc(x, y, 22, 0, math.tau)
-                    ctx.fill()
+                flight = item.get("flight", 1.0)
+                if flight < 1.0:
+                    launch_x = width / 2
+                    launch_y = height * 0.93
+                    rocket_x = launch_x + (x - launch_x) * flight
+                    rocket_y = launch_y + (y - launch_y) * flight
+                    rocket = self.sprites.get("rocket")
+                    if not _paint_sprite(ctx, rocket, rocket_x, rocket_y, 48):
+                        ctx.set_source_rgb(0.95, 0.35, 0.28)
+                        ctx.move_to(rocket_x, rocket_y - 16)
+                        ctx.line_to(rocket_x - 10, rocket_y + 14)
+                        ctx.line_to(rocket_x + 10, rocket_y + 14)
+                        ctx.close_path()
+                        ctx.fill()
+                else:
+                    burst = self.sprites.get("burst")
+                    if not _paint_sprite(ctx, burst, x, y, 54):
+                        ctx.set_source_rgba(1, 0.85, 0.3, 0.9)
+                        ctx.arc(x, y, 22, 0, math.tau)
+                        ctx.fill()
         if not _paint_sprite(ctx, self.sprites.get("rocket"), width / 2, height * 0.93, 56):
             ctx.set_source_rgb(0.90, 0.32, 0.28)
             ctx.move_to(width / 2, height * 0.88)
