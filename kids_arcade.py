@@ -2,7 +2,7 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
-Letter Invaders, Whack-a-Mole, Balloon Pop, and Letter Fishing live here. Drawing stays in the window.
+Letter Invaders, Whack-a-Mole, Balloon Pop, Letter Fishing, and Frog Hop live here. Drawing stays in the window.
 """
 import json
 import random
@@ -37,6 +37,12 @@ ARCADE_GAMES = (
         "title": "Letter Fishing",
         "icon": "🎣",
         "blurb": "Catch the fish that starts the picture!",
+    },
+    {
+        "id": "frog_hop",
+        "title": "Frog Hop",
+        "icon": "🐸",
+        "blurb": "Hop across the letter lily pads!",
     },
 )
 
@@ -1130,6 +1136,243 @@ def get_fishing_state(state: LetterFishingState) -> dict:
         "wiggle": state.wiggle,
         "catching": state.catch_timer > 0 or state.hold_speech,
         "phrase": fishing_phrase(state.word) if state.catch_timer > 0 or state.hold_speech else "",
+    }
+
+
+FROG_ROWS = 2
+FROG_ROW_PADS = (4, 3)
+FROG_PAD_STYLES = ("classic", "wide", "flower", "wobble")
+FROG_HOP_SECONDS = 0.35
+FROG_SPLASH_SECONDS = 0.4
+FROG_CELEBRATE_SECONDS = 1.2
+FROG_SCREEN = (1280, 800)
+
+
+@dataclass
+class LilyPad:
+    """One letter pad in a pond row."""
+    char: str
+    row: int
+    col: int
+    cols: int
+    style: str = "classic"
+
+
+@dataclass
+class FrogHopState:
+    """Hop pad to pad. A wrong letter splashes and the frog stays put."""
+    pads: List[LilyPad] = field(default_factory=list)
+    frog_row: int = -1
+    frog_x: float = 0.5
+    frog_y: float = 0.92
+    score: int = 0
+    ponds: int = 0
+    difficulty: str = "beginner"
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+    events: list = field(default_factory=list)
+    splash: float = 0.0
+    hop_timer: float = 0.0
+    hop_from: tuple = (0.5, 0.92)
+    hop_to: tuple = (0.5, 0.92)
+    celebrate: float = 0.0
+
+
+def frog_layout():
+    """Pad centres and banks from the art measurements, in 1280x800 pixels."""
+    data = arcade_measurements("frog_hop") or {}
+    layout = data.get("layout") or {}
+    screen = layout.get("screen") or list(FROG_SCREEN)
+    rows = layout.get("pad_rows")
+    if not rows:
+        rows = [
+            [[172, 588], [484, 588], [796, 588], [1108, 588]],
+            [[328, 365], [640, 365], [952, 365]],
+        ]
+    return {
+        "screen": screen,
+        "rows": rows,
+        "start": layout.get("start_position") or [640, 778],
+        "goal": layout.get("goal_position") or [640, 130],
+        "stand": layout.get("frog_standing_offset_from_pad_center") or [0, -55],
+        "scales": layout.get("scales") or {"pad": 1.25, "frog": 1.3},
+    }
+
+
+def frog_pad_count(difficulty: str, row: int = 0) -> int:
+    rows = frog_layout()["rows"]
+    if 0 <= row < len(rows):
+        return len(rows[row])
+    return FROG_ROW_PADS[row] if 0 <= row < len(FROG_ROW_PADS) else 3
+
+
+def frog_pad_xy(pad: LilyPad) -> tuple:
+    """Normalized pad center. Row 0 is nearest the frog's starting bank."""
+    layout = frog_layout()
+    screen_w, screen_h = layout["screen"]
+    rows = layout["rows"]
+    if pad.row < len(rows) and pad.col < len(rows[pad.row]):
+        x, y = rows[pad.row][pad.col]
+        return x / screen_w, y / screen_h
+    span = 0.56
+    left = 0.5 - span / 2
+    x = left + (pad.col + 0.5) * (span / max(pad.cols, 1))
+    y = 0.74 - pad.row * 0.16
+    return x, y
+
+
+def frog_foot_xy(pad: LilyPad) -> tuple:
+    """Where the frog's feet land, just above the pad letter."""
+    layout = frog_layout()
+    screen_w, screen_h = layout["screen"]
+    x, y = frog_pad_xy(pad)
+    stand_x, stand_y = layout["stand"]
+    return x + stand_x / screen_w, y + stand_y / screen_h
+
+
+def frog_bank_xy(row: int) -> tuple:
+    layout = frog_layout()
+    screen_w, screen_h = layout["screen"]
+    if row < 0:
+        x, y = layout["start"]
+        return x / screen_w, y / screen_h
+    x, y = layout["goal"]
+    return 0.5, y / screen_h
+
+
+def create_frog_hop(difficulty: str = "beginner", seed: Optional[int] = None) -> FrogHopState:
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    state = FrogHopState(difficulty=difficulty, rng=rng, sound_rng=sound_rng)
+    deal_frog_pond(state)
+    return state
+
+
+def deal_frog_pond(state: FrogHopState):
+    """Lay out a new pond. The frog waits on the near bank."""
+    state.pads = []
+    for row in range(FROG_ROWS):
+        cols = frog_pad_count(state.difficulty, row)
+        letters = []
+        guard = 0
+        while len(letters) < cols and guard < 40:
+            guard += 1
+            letter = random_display_letter(state.difficulty, state.rng)
+            if letter.upper() not in {item.upper() for item in letters}:
+                letters.append(letter)
+        for col, letter in enumerate(letters):
+            state.pads.append(
+                LilyPad(
+                    char=letter,
+                    row=row,
+                    col=col,
+                    cols=cols,
+                    style=FROG_PAD_STYLES[(row + col) % len(FROG_PAD_STYLES)],
+                )
+            )
+    state.frog_row = -1
+    state.frog_x, state.frog_y = frog_bank_xy(-1)
+    state.hop_timer = 0.0
+    state.splash = 0.0
+    state.celebrate = 0.0
+    state.hop_from = frog_bank_xy(-1)
+    state.hop_to = frog_bank_xy(-1)
+    state.events.append(("pond", state.ponds))
+
+
+def _frog_next_pads(state: FrogHopState):
+    nxt = state.frog_row + 1
+    return [pad for pad in state.pads if pad.row == nxt]
+
+
+def update_frog_hop(state: FrogHopState, dt: float):
+    if dt < 0:
+        return
+    if state.splash > 0:
+        state.splash = max(0.0, state.splash - dt)
+    if state.hop_timer > 0:
+        state.hop_timer = max(0.0, state.hop_timer - dt)
+    if state.celebrate > 0:
+        state.celebrate -= dt
+        if state.celebrate <= 0:
+            state.ponds += 1
+            state.score += 1
+            deal_frog_pond(state)
+        return
+    if (
+        state.hop_timer <= 0
+        and state.frog_row >= FROG_ROWS - 1
+        and state.frog_y > 0.2
+    ):
+        state.hop_from = (state.frog_x, state.frog_y)
+        state.hop_to = frog_bank_xy(FROG_ROWS)
+        state.frog_x, state.frog_y = state.hop_to
+        state.hop_timer = FROG_HOP_SECONDS
+        state.celebrate = FROG_CELEBRATE_SECONDS
+        state.events.append(("bank", state.ponds))
+
+
+def type_frog_hop(state: FrogHopState, char: str) -> bool:
+    """Hop to the matching pad on the next row. A wrong letter only splashes."""
+    if state.celebrate > 0 or state.hop_timer > 0:
+        return False
+    wanted = (char or "").upper()
+    if not wanted:
+        return False
+    if state.frog_row >= FROG_ROWS - 1:
+        return False
+    match = None
+    for pad in _frog_next_pads(state):
+        if pad.char.upper() == wanted:
+            match = pad
+            break
+    if match is None:
+        state.splash = FROG_SPLASH_SECONDS
+        state.events.append(("splash", char))
+        return False
+    state.hop_from = (state.frog_x, state.frog_y)
+    state.hop_to = frog_foot_xy(match)
+    state.frog_row = match.row
+    state.frog_x, state.frog_y = state.hop_to
+    state.hop_timer = FROG_HOP_SECONDS
+    state.events.append(("hopped", match.char))
+    return True
+
+
+def frog_hit_sound(state: FrogHopState) -> str:
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def get_frog_state(state: FrogHopState) -> dict:
+    pads = []
+    for pad in state.pads:
+        x, y = frog_pad_xy(pad)
+        pads.append(
+            {
+                "char": pad.char,
+                "row": pad.row,
+                "x": x,
+                "y": y,
+                "style": pad.style,
+                "next": pad.row == state.frog_row + 1,
+            }
+        )
+    progress = 1.0
+    if state.hop_timer > 0 and FROG_HOP_SECONDS:
+        progress = 1.0 - state.hop_timer / FROG_HOP_SECONDS
+    fx = state.hop_from[0] + (state.hop_to[0] - state.hop_from[0]) * progress
+    fy = state.hop_from[1] + (state.hop_to[1] - state.hop_from[1]) * progress
+    # A small arc so the hop reads as a jump.
+    if 0.0 < progress < 1.0:
+        fy -= math.sin(progress * math.pi) * 0.06
+    return {
+        "pads": pads,
+        "frog_x": fx,
+        "frog_y": fy,
+        "score": state.score,
+        "splash": state.splash,
+        "celebrate": state.celebrate > 0,
+        "next_row": state.frog_row + 1,
     }
 
 

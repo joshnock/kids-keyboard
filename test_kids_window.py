@@ -1858,8 +1858,8 @@ def main_arcade_gallery():
                 win.is_window_active = True
                 win._letters_ready()
                 _open_arcade_list(win)
-                if len(win.arcade_tiles) != 4:
-                    raise RuntimeError(f"Expected 4 games, got {len(win.arcade_tiles)}")
+                if len(win.arcade_tiles) != 5:
+                    raise RuntimeError(f"Expected 5 games, got {len(win.arcade_tiles)}")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -2117,6 +2117,67 @@ def main_fishing():
 
         app.connect("activate", activate)
         app.run(["kids-typing-fishing"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_frog():
+    """Frog Hop: a next-row letter hops, a wrong letter splashes, Escape returns."""
+    import shutil
+    import tempfile
+    import kids_arcade
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-frog-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-frog")
+        app = Gtk.Application(application_id="kids.typing.frog")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(4)
+                if win.mode != "frog_hop":
+                    raise RuntimeError(f"Should be in frog_hop, got {win.mode}")
+                game = win.frog_hop_widget.game
+                nxt = [pad for pad in game.pads if pad.row == 0]
+                if len(nxt) < 2:
+                    raise RuntimeError("the first row should have lily pads")
+                taken = {pad.char.lower() for pad in nxt}
+                wrong = next(letter for letter in "qxzwv" if letter not in taken)
+                tap(win, letter_key(wrong), 24)
+                if game.frog_row != -1 or game.splash <= 0:
+                    raise RuntimeError("a wrong letter should splash and leave the frog")
+                tap(win, letter_key(nxt[0].char.lower()), 38)
+                if game.frog_row != 0:
+                    raise RuntimeError("the next-row letter did not hop the frog")
+                if kids_arcade.letter_voice_text(nxt[0].char) not in win.speaker.said:
+                    raise RuntimeError(f"hopped letter was not spoken: {win.speaker.said}")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or win.frog_hop_widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop Frog Hop and return to the gallery")
+                failed["v"] = ""
+                print("FROG_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"FROG_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-frog"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -2786,7 +2847,7 @@ if __name__ == "__main__":
         # Whack-a-Mole checks. They need their own processes because GTK can
         # run one app.
         if os.environ.get("KIDS_CI") == "1":
-            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon", "--fishing"):
+            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon", "--fishing", "--frog"):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
@@ -2798,6 +2859,8 @@ if __name__ == "__main__":
         main_balloon()
     elif "--fishing" in sys.argv:
         main_fishing()
+    elif "--frog" in sys.argv:
+        main_frog()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:
