@@ -1842,6 +1842,7 @@ def main_arcade_gallery():
     """Click starts a game, and hover and arrows share one highlight."""
     import shutil
     import tempfile
+    import kids_arcade
 
     temp_dir = tempfile.mkdtemp(prefix="kids-typing-arcade-gallery-")
     os.environ["XDG_DATA_HOME"] = temp_dir
@@ -1860,6 +1861,9 @@ def main_arcade_gallery():
                 _open_arcade_list(win)
                 if len(win.arcade_tiles) != 7:
                     raise RuntimeError(f"Expected 7 games, got {len(win.arcade_tiles)}")
+                for game in kids_arcade.ARCADE_GAMES:
+                    if kids_arcade.arcade_sprite_path(game["id"], "icon") is None:
+                        raise RuntimeError(f"{game['id']} is missing its gallery icon")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -1875,6 +1879,9 @@ def main_arcade_gallery():
                 win.present()
                 win.set_default_size(1280, 800)
                 pump(0.2)
+                sizes = {(tile.get_width(), tile.get_height()) for tile in win.arcade_tiles}
+                if len(sizes) != 1 or 0 in next(iter(sizes)):
+                    raise RuntimeError(f"Arcade tiles should share one size, got {sizes}")
                 _save_gallery_shot(win, "arcade-gallery-invaders")
 
                 win._hover_arcade_tile(1)
@@ -2087,6 +2094,9 @@ def main_fishing():
                 game = win.letter_fishing_widget.game
                 if not game.word or not game.fish:
                     raise RuntimeError("fishing did not deal a picture and fish")
+                label = kids_arcade.get_fishing_state(game)["label"]
+                if not label.startswith("_ "):
+                    raise RuntimeError(f"the picture label should hide the first letter, got {label!r}")
                 pump(0.2)
                 if game.word not in win.speaker.said:
                     raise RuntimeError(f"the picture word was not spoken: {win.speaker.said}")
@@ -2100,6 +2110,9 @@ def main_fishing():
                 tap(win, letter_key(game.word[0]), 38)
                 if game.score != 1:
                     raise RuntimeError("the picture's first letter did not catch the fish")
+                revealed = kids_arcade.get_fishing_state(game)["label"]
+                if revealed.startswith("_") or revealed.replace(" ", "").lower() != game.word:
+                    raise RuntimeError(f"the catch should reveal the word, got {revealed!r}")
                 phrase = kids_arcade.fishing_phrase(game.word)
                 if phrase not in win.speaker.said:
                     raise RuntimeError(f"catch phrase was not spoken: {win.speaker.said}")
