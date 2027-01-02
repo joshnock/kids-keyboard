@@ -926,5 +926,98 @@ class TestCopyTheTune(unittest.TestCase):
         self.assertIsNone(arcade_sprite_path("copy_the_tune", "key", root="/tmp/kids-no-such-art"))
 
 
+class TestWordRockets(unittest.TestCase):
+    """Word Rockets intercept a typed word. A landing word is a gentle miss."""
+
+    def _one_word(self, seed=21):
+        from kids_arcade import create_word_rockets, update_word_rockets
+
+        game = create_word_rockets(difficulty="beginner", words=("cat",), seed=seed)
+        game.spawn_timer = 0
+        update_word_rockets(game, 0.05)
+        self.assertEqual(len(game.words), 1)
+        return game
+
+    def test_unlocked_words_are_used(self):
+        from kids_arcade import create_word_rockets
+
+        game = create_word_rockets(difficulty="beginner", words=("fish", "frog"), seed=20)
+        self.assertEqual(game.pool, ("fish", "frog"))
+
+    def test_typing_the_word_fires_a_rocket(self):
+        from kids_arcade import type_word_rockets
+
+        game = self._one_word()
+        word = game.words[0]
+        for char in word.word:
+            self.assertTrue(type_word_rockets(game, char))
+        self.assertEqual(game.score, 1)
+        self.assertGreater(word.hit_timer, 0)
+        self.assertEqual(word.typed, len(word.word))
+        from kids_arcade import get_rockets_state, rocket_hit_progress, update_word_rockets
+
+        self.assertEqual(rocket_hit_progress(word), 0.0)
+        update_word_rockets(game, 0.2)
+        self.assertGreater(rocket_hit_progress(word), 0.0)
+        self.assertLess(rocket_hit_progress(word), 1.0)
+        self.assertFalse(get_rockets_state(game)["words"][0]["flight"] >= 1.0)
+        update_word_rockets(game, 0.3)
+        self.assertEqual(rocket_hit_progress(word), 1.0)
+
+    def test_typed_progress_stays_on_the_targeted_word(self):
+        from kids_arcade import type_word_rockets
+
+        game = self._one_word(seed=22)
+        word = game.words[0]
+        self.assertTrue(type_word_rockets(game, word.word[0]))
+        self.assertEqual(word.typed, 1)
+        self.assertIs(game.target, word)
+        wrong = "z" if word.word[1] != "z" else "x"
+        self.assertFalse(type_word_rockets(game, wrong))
+        self.assertEqual(word.typed, 1)
+        self.assertIs(game.target, word)
+
+    def test_a_word_reaching_the_ground_is_a_gentle_miss(self):
+        from kids_arcade import update_word_rockets
+
+        game = self._one_word(seed=23)
+        game.words[0].y = 0.95
+        game.spawn_timer = 999
+        update_word_rockets(game, 0.05)
+        self.assertEqual(game.words, [])
+        self.assertEqual(game.score, 0)
+        self.assertIn(("landed", "cat"), game.events)
+
+    def test_beginner_starts_on_the_slowest_tier(self):
+        from kids_arcade import create_word_rockets, rocket_fall_speed
+
+        beginner = create_word_rockets(difficulty="beginner", words=("cat",), seed=24)
+        advanced = create_word_rockets(difficulty="advanced", words=("cat",), seed=24)
+        self.assertEqual(beginner.tier, 0)
+        self.assertGreater(advanced.tier, beginner.tier)
+        self.assertLess(rocket_fall_speed(0), rocket_fall_speed(advanced.tier))
+
+    def test_a_clean_run_graduates_without_demoting_on_a_miss(self):
+        from kids_arcade import TIER_RUN, create_word_rockets, type_word_rockets, update_word_rockets
+
+        game = create_word_rockets(difficulty="beginner", words=("cat",), seed=25)
+        for _ in range(TIER_RUN):
+            game.spawn_timer = 0
+            update_word_rockets(game, 0.05)
+            word = next(item for item in game.words if item.hit_timer <= 0)
+            for char in word.word:
+                type_word_rockets(game, char)
+            update_word_rockets(game, 1.0)
+        self.assertEqual(game.tier, 1)
+        type_word_rockets(game, "z")
+        self.assertEqual(game.tier, 1)
+        self.assertEqual(game.streak, 0)
+
+    def test_missing_rocket_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("word_rockets", "rocket", root="/tmp/kids-no-such-art"))
+
+
 if __name__ == "__main__":
     unittest.main()
