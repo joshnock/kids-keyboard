@@ -2260,7 +2260,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             )
 
     def _draw_frog(self, ctx, width, height):
-        background = self.sprites.get("background")
+        background = self.sprites.get("backgrounds/bg_pond_sunny") or self.sprites.get("background")
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
@@ -2275,12 +2275,43 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if self.game is None:
             return
         view = kids_arcade.get_frog_state(self.game)
-        for pad in view["pads"]:
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        layout = meas.get("layout") or {}
+        scales = layout.get("scales") or {}
+        pad_scale = float(scales.get("pad", 1.25)) * fit
+        frog_scale = float(scales.get("frog", 1.3)) * fit
+        anchors = meas.get("anchors_1x") or {}
+        canvases = meas.get("canvases") or {}
+        pad_canvas = canvases.get("pad_1x") or [256, 180]
+        pad_anchor = anchors.get("pad_center") or [128, 96]
+        frog_canvas = canvases.get("frog_1x") or [256, 256]
+        foot = anchors.get("frog_foot") or [128, 212]
+        stand = layout.get("frog_standing_offset_from_pad_center") or [0, -55]
+        goal = self.sprites.get("goal/goal_flag")
+        if goal is not None:
+            gx, gy = layout.get("goal_position") or [1145, 130]
+            _paint_anchored(
+                ctx,
+                goal,
+                canvases.get("goal_1x") or [256, 192],
+                anchors.get("goal_ground") or [128, 168],
+                gx * fit,
+                gy * fit,
+                float(scales.get("goal", 0.75)) * fit,
+            )
+        pads_meas = meas.get("pads") or {}
+        ordered = sorted(view["pads"], key=lambda pad: -pad["row"])
+        for pad in ordered:
             x = pad["x"] * width
             y = pad["y"] * height
             size = min(width, height) * 0.13
-            sprite = self.sprites.get("pad")
-            if not _paint_sprite(ctx, sprite, x, y, size):
+            style = pad.get("style") or "classic"
+            sprite = self.sprites.get(f"pads/pad_{style}") or self.sprites.get("pad")
+            painted = sprite is not None and _paint_anchored(
+                ctx, sprite, pad_canvas, pad_anchor, x, y, pad_scale
+            )
+            if not painted:
                 ctx.set_source_rgb(0.28, 0.62, 0.32)
                 ctx.save()
                 ctx.translate(x, y)
@@ -2289,8 +2320,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.fill()
                 ctx.restore()
             if pad["next"]:
-                rx = size * 0.58
-                ry = size * 0.35
+                rx = pad_canvas[0] * pad_scale * 0.46
+                ry = pad_canvas[1] * pad_scale * 0.40
                 ctx.set_source_rgb(0.98, 0.86, 0.28)
                 ctx.save()
                 ctx.translate(x, y)
@@ -2299,22 +2330,47 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.arc(0, 0, 1, 0, math.tau)
                 ctx.stroke()
                 ctx.restore()
-            ctx.set_source_rgb(0.12, 0.1, 0.08)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(size * 0.36)
-            extents = ctx.text_extents(pad["char"])
-            ctx.move_to(x - extents.width / 2 - extents.x_bearing, y - extents.height / 2 - extents.y_bearing)
-            ctx.show_text(pad["char"])
+            info = pads_meas.get(style) or pads_meas.get("classic") or {}
+            box = (info.get("letter_box") or {}).get("1x") or {
+                "cx": 128,
+                "cy": 96,
+                "w": 114,
+                "h": 70,
+            }
+            font = float(info.get("recommended_font_px_1x") or 60)
+            _draw_arcade_text(
+                ctx,
+                pad["char"],
+                x + (box["cx"] - pad_anchor[0]) * pad_scale,
+                y + (box["cy"] - pad_anchor[1]) * pad_scale,
+                font * pad_scale,
+                box["w"] * pad_scale * 0.92,
+                box["h"] * pad_scale,
+                info.get("recommended_letter_color") or "#2C2416",
+            )
         fx = view["frog_x"] * width
         fy = view["frog_y"] * height
         frog_size = min(width, height) * 0.16
         if view["splash"] > 0:
-            splash = self.sprites.get("splash")
-            if not _paint_sprite(ctx, splash, fx, fy + frog_size * 0.3, frog_size):
+            splash = self.sprites.get("fx/splash_strip") or self.sprites.get("splash")
+            frames = int(canvases.get("fx_frames") or 5)
+            frame = min(frames - 1, int((1.0 - view["splash"] / kids_arcade.FROG_SPLASH_SECONDS) * frames))
+            if not _paint_strip_frame(
+                ctx,
+                splash,
+                frame,
+                frames,
+                fx,
+                fy,
+                canvases.get("fx_frame_1x") or [256, 180],
+                float(scales.get("splash", 0.65)) * fit,
+            ):
                 ctx.set_source_rgba(0.75, 0.9, 1.0, min(1.0, view["splash"] * 2))
                 ctx.arc(fx, fy + frog_size * 0.35, frog_size * 0.45, 0, math.tau)
                 ctx.stroke()
-        if not _paint_sprite(ctx, self.sprites.get("frog"), fx, fy, frog_size):
+        pose = "hop" if self.game.hop_timer > 0 else "idle"
+        frog = self.sprites.get(f"frog/frog_{pose}") or self.sprites.get("frog")
+        if not (frog is not None and _paint_anchored(ctx, frog, frog_canvas, foot, fx, fy, frog_scale)):
             ctx.set_source_rgb(0.35, 0.72, 0.28)
             ctx.arc(fx, fy, frog_size * 0.42, 0, math.tau)
             ctx.fill()
@@ -2329,19 +2385,13 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             ctx.arc(fx + frog_size * 0.14, fy - frog_size * 0.16, frog_size * 0.045, 0, math.tau)
             ctx.fill()
         if view["celebrate"]:
-            ctx.set_source_rgb(1, 0.95, 0.55)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(42)
-            label = "You made it!"
-            extents = ctx.text_extents(label)
-            ctx.move_to(width / 2 - extents.width / 2, height * 0.5)
-            ctx.show_text(label)
+            _draw_arcade_text(ctx, "You made it!", width / 2, height * 0.42, 42, width * 0.6, 52, "#2C2416")
         label = f"Ponds {view['score']}"
-        ctx.set_source_rgb(1, 1, 1)
-        ctx.select_font_face("Sans", 0, 1)
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        _select_arcade_font(ctx)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
-        ctx.move_to(width - extents.width - 20, 46)
+        ctx.move_to(24, 46)
         ctx.show_text(label)
 
 

@@ -802,13 +802,21 @@ class TestFrogHop(unittest.TestCase):
         update_frog_hop(game, 0.4)
         return nxt[0]
 
-    def test_beginner_pond_has_two_pads_a_row(self):
-        from kids_arcade import FROG_ROWS, create_frog_hop
+    def test_pond_uses_the_measured_staggered_rows(self):
+        from kids_arcade import arcade_measurements, create_frog_hop, frog_pad_xy
 
         game = create_frog_hop(difficulty="beginner", seed=8)
         self.assertEqual(game.frog_row, -1)
-        self.assertEqual(len(game.pads), FROG_ROWS * 2)
+        rows = arcade_measurements("frog_hop")["layout"]["pad_rows"]
+        self.assertEqual([len(row) for row in rows], [4, 3])
+        self.assertEqual(len(game.pads), 7)
+        first = next(pad for pad in game.pads if pad.row == 0 and pad.col == 0)
+        x, y = frog_pad_xy(first)
+        self.assertAlmostEqual(x, rows[0][0][0] / 1280)
+        self.assertAlmostEqual(y, rows[0][0][1] / 800)
         self.assertTrue(all(pad.char.isupper() for pad in game.pads))
+        anchors = arcade_measurements("frog_hop")["anchors_1x"]
+        self.assertEqual(anchors["frog_foot"], [128, 212])
 
     def test_a_next_row_letter_hops_the_frog(self):
         from kids_arcade import create_frog_hop
