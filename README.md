@@ -7,7 +7,7 @@
 
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
-- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt. In **Balloon Pop**, letter balloons float up and a typed letter pops its balloon. In **Letter Fishing**, a word picture is shown and the child catches the fish wearing that word's first letter. In **Frog Hop**, the frog crosses letter lily pads.
+- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt. In **Balloon Pop**, letter balloons float up and a typed letter pops its balloon. In **Letter Fishing**, a word picture is shown and the child catches the fish wearing that word's first letter. In **Frog Hop**, the frog crosses letter lily pads. In **Copy the Tune**, the child watches a short letter tune and types it back.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
 - **Login practice:** after a parent saves a student ID, a password, or both in Settings, the child can open Login on the home screen. Practice types the username first, then the password. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
@@ -193,6 +193,12 @@ A frog waits on the near bank. Rows of lily pads lie ahead, and each row has two
 
 - **Art.** Files in `assets/arcade/frog_hop/` are used when present. Missing files fall back to a drawn pond, pads, and frog.
 
+#### Copy the Tune
+
+Big home-row letter keys light up and play a short sequence, starting at two letters. Type the sequence back. Each success adds one more letter. A mistake replays the same sequence.
+
+- **Art.** Files in `assets/arcade/copy_the_tune/` are used when present. Missing files fall back to drawn keys.
+
 ## Parents
 
 There is no settings button. The way out is the same chord that opens settings.
@@ -285,7 +291,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_voice.py` | The voice roster, the xAI download, the mp3 cache, and the keyring |
 | `kids_mix.py` | Decode, mix, and the one playback stream. Also the rule that a toddler word is not spoken until every required clip is in memory |
 | `kids_ring.py` | The donut that fills while the exit chord is held |
-| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, Whack-a-Mole, Balloon Pop, Letter Fishing, and Frog Hop |
+| `kids_arcade.py` | Arcade game logic without GTK: the gallery list and the arcade games through Copy the Tune |
 | `kids_profiles.py` | Profiles, themes, the saved difficulty, and each profile's Wordsmith level |
 | `kids_password.py` | Keyring storage and the username and password practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
@@ -312,6 +318,7 @@ python3 test_kids_window.py --whack
 python3 test_kids_window.py --balloon
 python3 test_kids_window.py --fishing
 python3 test_kids_window.py --frog
+python3 test_kids_window.py --tune
 KIDS_SHOT_DIR=/tmp/shots python3 test_kids_window.py --arcade-screenshots
 ```
 

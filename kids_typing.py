@@ -1919,6 +1919,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         "balloon_pop": ("balloon", "burst", "background"),
         "letter_fishing": ("fish", "background", "splash"),
         "frog_hop": ("frog", "pad", "background", "splash"),
+        "copy_the_tune": ("key", "key_lit", "background"),
     }
 
     def __init__(self, game_id):
@@ -1960,6 +1961,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 kids_arcade.update_letter_fishing(self.game, dt)
             elif self.game_id == "frog_hop":
                 kids_arcade.update_frog_hop(self.game, dt)
+            elif self.game_id == "copy_the_tune":
+                kids_arcade.update_copy_tune(self.game, dt)
             self.flush_events()
         self.queue_draw()
         return True
@@ -1974,6 +1977,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             hit = kids_arcade.type_letter_fishing(self.game, char)
         elif self.game_id == "frog_hop":
             hit = kids_arcade.type_frog_hop(self.game, char)
+        elif self.game_id == "copy_the_tune":
+            hit = kids_arcade.type_copy_tune(self.game, char)
         self.flush_events()
         self.queue_draw()
         return hit
@@ -1992,6 +1997,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             self._draw_fishing(ctx, width, height)
         elif self.game_id == "frog_hop":
             self._draw_frog(ctx, width, height)
+        elif self.game_id == "copy_the_tune":
+            self._draw_tune(ctx, width, height)
 
     def _draw_balloons(self, ctx, width, height):
         background = self.sprites.get("backgrounds/bg_sky_day") or self.sprites.get("background")
@@ -2394,6 +2401,62 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         ctx.move_to(24, 46)
         ctx.show_text(label)
 
+    def _draw_tune(self, ctx, width, height):
+        background = self.sprites.get("background")
+        if background is not None:
+            _paint_sprite(ctx, background, width / 2, height / 2, max(width, height))
+        else:
+            ctx.set_source_rgb(0.16, 0.14, 0.28)
+            ctx.rectangle(0, 0, width, height)
+            ctx.fill()
+        if self.game is None:
+            return
+        view = kids_arcade.get_tune_state(self.game)
+        keys = view["keys"]
+        count = max(1, len(keys))
+        gap = width * 0.012
+        key_w = min(110, (width * 0.9 - gap * (count - 1)) / count)
+        key_h = key_w * 1.15
+        total = count * key_w + (count - 1) * gap
+        left = (width - total) / 2
+        top = height * 0.42
+        for index, char in enumerate(keys):
+            x = left + index * (key_w + gap)
+            lit = view["lit"] and view["lit"].upper() == char.upper()
+            sprite = self.sprites.get("key_lit" if lit else "key")
+            if not _paint_sprite(ctx, sprite, x + key_w / 2, top + key_h / 2, max(key_w, key_h)):
+                if lit:
+                    ctx.set_source_rgb(1.0, 0.84, 0.28)
+                else:
+                    ctx.set_source_rgb(0.42, 0.36, 0.72)
+                radius = 16
+                ctx.new_path()
+                ctx.arc(x + radius, top + radius, radius, math.pi, 1.5 * math.pi)
+                ctx.arc(x + key_w - radius, top + radius, radius, 1.5 * math.pi, 2 * math.pi)
+                ctx.arc(x + key_w - radius, top + key_h - radius, radius, 0, 0.5 * math.pi)
+                ctx.arc(x + radius, top + key_h - radius, radius, 0.5 * math.pi, math.pi)
+                ctx.close_path()
+                ctx.fill()
+            ctx.set_source_rgb(0.12, 0.1, 0.08) if lit else ctx.set_source_rgb(1, 1, 1)
+            ctx.select_font_face("Sans", 0, 1)
+            ctx.set_font_size(key_w * 0.42)
+            extents = ctx.text_extents(char)
+            ctx.move_to(
+                x + key_w / 2 - extents.width / 2 - extents.x_bearing,
+                top + key_h / 2 - extents.height / 2 - extents.y_bearing,
+            )
+            ctx.show_text(char)
+        ctx.set_source_rgb(1, 1, 1)
+        ctx.select_font_face("Sans", 0, 1)
+        ctx.set_font_size(32)
+        prompt = "Watch" if view["phase"] == "show" else "Your turn"
+        extents = ctx.text_extents(prompt)
+        ctx.move_to(width / 2 - extents.width / 2, height * 0.28)
+        ctx.show_text(prompt)
+        ctx.set_font_size(28)
+        ctx.move_to(24, 42)
+        ctx.show_text(f"Tune {view['length']}")
+
 
 class KidsWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
@@ -2479,6 +2542,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._mini_arcade_page("balloon_pop"), "balloon_pop")
         self.stack.add_named(self._mini_arcade_page("letter_fishing"), "letter_fishing")
         self.stack.add_named(self._mini_arcade_page("frog_hop"), "frog_hop")
+        self.stack.add_named(self._mini_arcade_page("copy_the_tune"), "copy_the_tune")
         self.stack.add_named(self._password_page(), "password")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
@@ -3158,6 +3222,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.show_letter_fishing()
         elif game_id == "frog_hop":
             self.show_frog_hop()
+        elif game_id == "copy_the_tune":
+            self.show_copy_the_tune()
         else:
             self.show_letter_invaders()
 
@@ -3183,6 +3249,7 @@ class KidsWindow(Gtk.ApplicationWindow):
             "balloon_pop_widget",
             "letter_fishing_widget",
             "frog_hop_widget",
+            "copy_the_tune_widget",
         ):
             widget = getattr(self, name, None)
             if widget is not None:
@@ -3809,6 +3876,13 @@ class KidsWindow(Gtk.ApplicationWindow):
             kids_arcade.create_frog_hop(difficulty=self._arcade_difficulty()),
         )
 
+    def show_copy_the_tune(self):
+        """Start Copy the Tune."""
+        self._start_mini_arcade(
+            "copy_the_tune",
+            kids_arcade.create_copy_tune(difficulty=self._arcade_difficulty()),
+        )
+
     def _on_mini_arcade_events(self, events):
         if self.mode == "balloon_pop":
             for kind, value in events:
@@ -3834,6 +3908,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                     self._say_arcade_letter(value)
                     self._play_arcade_sound(kids_arcade.frog_hit_sound(self.frog_hop_widget.game))
                 elif kind == "bank":
+                    self._play_arcade_sound("pew_boom")
+            return
+        if self.mode == "copy_the_tune":
+            for kind, value in events:
+                if kind == "lit":
+                    self._say_arcade_letter(value)
+                    self._play_arcade_sound(kids_arcade.tune_hit_sound(self.copy_the_tune_widget.game))
+                elif kind == "grew":
                     self._play_arcade_sound("pew_boom")
 
     def _update_star_count(self):
@@ -4850,7 +4932,14 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._launch_selected_arcade()
                 return True
 
-        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing", "frog_hop"):
+        if self.mode in (
+            "letter_invaders",
+            "whack_a_mole",
+            "balloon_pop",
+            "letter_fishing",
+            "frog_hop",
+            "copy_the_tune",
+        ):
             if keyval == Gdk.KEY_Escape:
                 self.show_arcade()
                 return True
@@ -4905,6 +4994,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.letter_fishing_widget.type_letter(ch)
         elif ch is not None and self.mode == "frog_hop":
             self.frog_hop_widget.type_letter(ch)
+        elif ch is not None and self.mode == "copy_the_tune":
+            self.copy_the_tune_widget.type_letter(ch)
         
         return True
 

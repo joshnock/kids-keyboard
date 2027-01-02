@@ -1858,8 +1858,8 @@ def main_arcade_gallery():
                 win.is_window_active = True
                 win._letters_ready()
                 _open_arcade_list(win)
-                if len(win.arcade_tiles) != 5:
-                    raise RuntimeError(f"Expected 5 games, got {len(win.arcade_tiles)}")
+                if len(win.arcade_tiles) != 6:
+                    raise RuntimeError(f"Expected 6 games, got {len(win.arcade_tiles)}")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -2178,6 +2178,66 @@ def main_frog():
 
         app.connect("activate", activate)
         app.run(["kids-typing-frog"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_tune():
+    """Copy the Tune: watch the sequence, type it back, and grow by one."""
+    import shutil
+    import tempfile
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-tune-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-tune")
+        app = Gtk.Application(application_id="kids.typing.tune")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(5)
+                if win.mode != "copy_the_tune":
+                    raise RuntimeError(f"Should be in copy_the_tune, got {win.mode}")
+                game = win.copy_the_tune_widget.game
+                if len(game.sequence) != 2:
+                    raise RuntimeError("the tune should start with two letters")
+                for _ in range(40):
+                    if game.phase == "input":
+                        break
+                    pump(0.1)
+                if game.phase != "input":
+                    raise RuntimeError("the tune never handed the turn to the child")
+                sequence = list(game.sequence)
+                for char in sequence:
+                    tap(win, letter_key(char.lower()), 38)
+                if game.score != 1 or len(game.sequence) != 3:
+                    raise RuntimeError("a correct copy should grow the tune")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or win.copy_the_tune_widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop the tune and return to the gallery")
+                failed["v"] = ""
+                print("TUNE_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"TUNE_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-tune"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -2847,7 +2907,15 @@ if __name__ == "__main__":
         # Whack-a-Mole checks. They need their own processes because GTK can
         # run one app.
         if os.environ.get("KIDS_CI") == "1":
-            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon", "--fishing", "--frog"):
+            for flag in (
+                "--arcade-gallery",
+                "--difficulty-persist",
+                "--whack",
+                "--balloon",
+                "--fishing",
+                "--frog",
+                "--tune",
+            ):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
@@ -2861,6 +2929,8 @@ if __name__ == "__main__":
         main_fishing()
     elif "--frog" in sys.argv:
         main_frog()
+    elif "--tune" in sys.argv:
+        main_tune()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:
