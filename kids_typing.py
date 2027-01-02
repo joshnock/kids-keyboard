@@ -2404,7 +2404,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
     def _draw_tune(self, ctx, width, height):
         background = self.sprites.get("background")
         if background is not None:
-            _paint_sprite(ctx, background, width / 2, height / 2, max(width, height))
+            _paint_sprite_cover(ctx, background, width, height)
         else:
             ctx.set_source_rgb(0.16, 0.14, 0.28)
             ctx.rectangle(0, 0, width, height)
@@ -2453,9 +2453,11 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         extents = ctx.text_extents(prompt)
         ctx.move_to(width / 2 - extents.width / 2, height * 0.28)
         ctx.show_text(prompt)
+        label = f"Tune {view['length']}"
         ctx.set_font_size(28)
-        ctx.move_to(24, 42)
-        ctx.show_text(f"Tune {view['length']}")
+        extents = ctx.text_extents(label)
+        ctx.move_to(width - extents.width - 20, 46)
+        ctx.show_text(label)
 
 
 class KidsWindow(Gtk.ApplicationWindow):
@@ -3798,7 +3800,14 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _on_back_clicked(self):
         """The Arcade button returns to the gallery. Other screens go home."""
-        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing", "frog_hop"):
+        if self.mode in (
+            "letter_invaders",
+            "whack_a_mole",
+            "balloon_pop",
+            "letter_fishing",
+            "frog_hop",
+            "copy_the_tune",
+        ):
             self.show_arcade()
             return
         self.show_home()
