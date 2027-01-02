@@ -698,5 +698,65 @@ class TestBalloonPop(unittest.TestCase):
         self.assertEqual(sky["outline"], "#2C2416")
 
 
+class TestLetterFishing(unittest.TestCase):
+    """Letter Fishing catches the picture's first letter and only wiggles on a miss."""
+
+    def test_unlocked_words_are_used_when_given(self):
+        from kids_arcade import create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish", "frog"), seed=2)
+        self.assertIn(game.word, ("fish", "frog"))
+        letters = [fish.char.upper() for fish in game.fish]
+        self.assertIn(game.word[0].upper(), letters)
+        self.assertGreaterEqual(len(game.fish), 3)
+        self.assertLessEqual(len(game.fish), 4)
+
+    def test_empty_words_fall_back_to_picture_words(self):
+        from kids_arcade import FISHING_FALLBACK_WORDS, create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=(), seed=3)
+        self.assertIn(game.word, FISHING_FALLBACK_WORDS)
+
+    def test_the_first_letter_catches_and_speaks_the_phrase(self):
+        from kids_arcade import create_letter_fishing, fishing_phrase, type_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish",), seed=4)
+        self.assertEqual(game.word, "fish")
+        self.assertTrue(type_letter_fishing(game, "f"))
+        self.assertEqual(game.score, 1)
+        self.assertEqual(fishing_phrase(game.word), "F is for fish!")
+        self.assertIn(("caught", "fish"), game.events)
+
+    def test_a_wrong_letter_wiggles_without_a_penalty(self):
+        from kids_arcade import create_letter_fishing, type_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish",), seed=5)
+        wrong = "q" if game.word[0] != "q" else "x"
+        self.assertFalse(type_letter_fishing(game, wrong))
+        self.assertEqual(game.score, 0)
+        self.assertGreater(game.wiggle, 0)
+        self.assertEqual(game.word, "fish")
+
+    def test_beginner_fish_letters_are_uppercase(self):
+        from kids_arcade import create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=6)
+        self.assertTrue(all(fish.char.isupper() for fish in game.fish))
+
+    def test_fish_keep_swimming(self):
+        from kids_arcade import create_letter_fishing, update_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=7)
+        start = [fish.x for fish in game.fish]
+        update_letter_fishing(game, 0.5)
+        moved = [fish.x for fish in game.fish]
+        self.assertNotEqual(start, moved)
+
+    def test_missing_fishing_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("letter_fishing", "fish", root="/tmp/kids-no-such-art"))
+
+
 if __name__ == "__main__":
     unittest.main()

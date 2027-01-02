@@ -2,7 +2,7 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
-Letter Invaders, Whack-a-Mole, and Balloon Pop live here. Drawing stays in the window.
+Letter Invaders, Whack-a-Mole, Balloon Pop, and Letter Fishing live here. Drawing stays in the window.
 """
 import json
 import random
@@ -31,6 +31,12 @@ ARCADE_GAMES = (
         "title": "Balloon Pop",
         "icon": "🎈",
         "blurb": "Pop the letter balloons!",
+    },
+    {
+        "id": "letter_fishing",
+        "title": "Letter Fishing",
+        "icon": "🎣",
+        "blurb": "Catch the fish that starts the picture!",
     },
 )
 
@@ -939,6 +945,182 @@ def get_balloons_state(state: BalloonPopState) -> List[dict]:
             }
         )
     return drawn
+
+
+FISH_COLORS = (
+    (0.98, 0.55, 0.28),
+    (0.35, 0.72, 0.92),
+    (0.95, 0.78, 0.28),
+    (0.62, 0.48, 0.90),
+)
+FISHING_FALLBACK_WORDS = ("cat", "dog", "sun", "fish", "pig", "hat", "fox", "hen")
+FISHING_CATCH_SECONDS = 1.1
+FISHING_WIGGLE_SECONDS = 0.45
+
+
+@dataclass
+class Fish:
+    """One swimming fish wearing a letter."""
+    char: str
+    x: float
+    y: float
+    speed: float
+    direction: int
+    color: tuple
+    bob: float = 0.0
+
+
+@dataclass
+class LetterFishingState:
+    """Catch the fish whose letter starts the picture word."""
+    word: str = ""
+    fish: List[Fish] = field(default_factory=list)
+    score: int = 0
+    difficulty: str = "beginner"
+    words: tuple = ()
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+    events: list = field(default_factory=list)
+    wiggle: float = 0.0
+    catch_timer: float = 0.0
+
+
+def fishing_words(words) -> tuple:
+    """Unlocked Wordsmith words, or a small picture-word fallback."""
+    cleaned = []
+    for word in words or ():
+        text = str(word).strip().lower()
+        if text and text[0].isalpha() and text not in cleaned:
+            cleaned.append(text)
+    return tuple(cleaned) if cleaned else FISHING_FALLBACK_WORDS
+
+
+def fishing_phrase(word: str) -> str:
+    """Spoken catch line, such as 'F is for fish!'."""
+    text = (word or "").strip().lower()
+    if not text:
+        return ""
+    return f"{text[0].upper()} is for {text}!"
+
+
+def _fishing_letter(letter: str, difficulty: str, rng: random.Random) -> str:
+    from kids_logic import display_letters
+
+    shown = display_letters(letter, difficulty, rng)
+    return shown[0] if shown else letter.upper()
+
+
+def create_letter_fishing(
+    difficulty: str = "beginner",
+    words=None,
+    seed: Optional[int] = None,
+) -> LetterFishingState:
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    state = LetterFishingState(
+        difficulty=difficulty,
+        words=fishing_words(words),
+        rng=rng,
+        sound_rng=sound_rng,
+    )
+    deal_fishing_round(state)
+    return state
+
+
+def deal_fishing_round(state: LetterFishingState):
+    """Show a new picture and three or four fish, one of them the right letter."""
+    state.word = state.rng.choice(state.words)
+    state.catch_timer = 0.0
+    state.wiggle = 0.0
+    target = state.word[0].lower()
+    count = 3 if state.difficulty == "beginner" else state.rng.choice((3, 4))
+    letters = [target]
+    guard = 0
+    while len(letters) < count and guard < 40:
+        guard += 1
+        other = chr(ord("a") + state.rng.randint(0, 25))
+        if other not in letters:
+            letters.append(other)
+    state.rng.shuffle(letters)
+    state.fish = []
+    lanes = (0.42, 0.58, 0.74, 0.86)
+    for index, letter in enumerate(letters):
+        direction = 1 if index % 2 == 0 else -1
+        state.fish.append(
+            Fish(
+                char=_fishing_letter(letter, state.difficulty, state.rng),
+                x=state.rng.uniform(0.12, 0.88),
+                y=lanes[index],
+                speed=state.rng.uniform(0.08, 0.14),
+                direction=direction,
+                color=state.rng.choice(FISH_COLORS),
+                bob=state.rng.uniform(0.0, math.tau),
+            )
+        )
+    state.events.append(("round", state.word))
+
+
+def update_letter_fishing(state: LetterFishingState, dt: float):
+    """Fish keep swimming. A catch pauses briefly, then deals the next picture."""
+    if dt < 0:
+        return
+    if state.wiggle > 0:
+        state.wiggle = max(0.0, state.wiggle - dt)
+    if state.catch_timer > 0:
+        state.catch_timer -= dt
+        if state.catch_timer <= 0:
+            deal_fishing_round(state)
+        return
+    for fish in state.fish:
+        fish.bob += dt * 3.0
+        fish.x += fish.speed * fish.direction * dt
+        if fish.x > 1.12:
+            fish.x = -0.12
+        elif fish.x < -0.12:
+            fish.x = 1.12
+
+
+def type_letter_fishing(state: LetterFishingState, char: str) -> bool:
+    """The picture's first letter catches the fish. A wrong letter only wiggles."""
+    if state.catch_timer > 0 or not state.word:
+        return False
+    wanted = (char or "").upper()
+    if not wanted:
+        return False
+    if wanted == state.word[0].upper():
+        state.score += 1
+        state.catch_timer = FISHING_CATCH_SECONDS
+        state.events.append(("caught", state.word))
+        return True
+    state.wiggle = FISHING_WIGGLE_SECONDS
+    state.events.append(("wiggle", char))
+    return False
+
+
+def fishing_hit_sound(state: LetterFishingState) -> str:
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def get_fishing_state(state: LetterFishingState) -> dict:
+    drawn = []
+    for fish in state.fish:
+        drawn.append(
+            {
+                "char": fish.char,
+                "x": fish.x,
+                "y": fish.y + math.sin(fish.bob) * 0.012,
+                "direction": fish.direction,
+                "color": fish.color,
+            }
+        )
+    return {
+        "word": state.word,
+        "score": state.score,
+        "fish": drawn,
+        "wiggle": state.wiggle,
+        "catching": state.catch_timer > 0,
+        "phrase": fishing_phrase(state.word) if state.catch_timer > 0 else "",
+    }
 
 
 def get_letters_state(state: LetterInvadersState) -> List[dict]:
