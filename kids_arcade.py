@@ -761,6 +761,10 @@ BALLOON_PACE = {
     "advanced": {"interval": 1.2, "rise": 7.0, "max_up": 5},
 }
 BALLOON_POP_SECONDS = 0.45
+# Matches the drawn balloon: the body reaches about 0.07 of the playfield
+# above or below its center, and the string reaches about 0.12 below it.
+BALLOON_BODY = 0.07
+BALLOON_STRING = 0.12
 
 
 @dataclass
@@ -852,6 +856,13 @@ def update_balloon_pop(state: BalloonPopState, dt: float):
     state.balloons = kept
 
 
+def balloon_visible(balloon: Balloon) -> bool:
+    """True once any of the balloon has entered the playfield, until it has left."""
+    top = balloon.y - BALLOON_BODY
+    bottom = balloon.y + BALLOON_STRING
+    return bottom >= 0.0 and top <= 1.0
+
+
 def type_balloon_pop(state: BalloonPopState, char: str) -> bool:
     """Pop the matching balloon. A wrong letter does nothing."""
     wanted = (char or "").upper()
@@ -860,7 +871,7 @@ def type_balloon_pop(state: BalloonPopState, char: str) -> bool:
     matches = [
         balloon
         for balloon in state.balloons
-        if not balloon.popping and balloon.char.upper() == wanted
+        if not balloon.popping and balloon.char.upper() == wanted and balloon_visible(balloon)
     ]
     if not matches:
         return False

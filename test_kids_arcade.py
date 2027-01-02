@@ -640,6 +640,9 @@ class TestBalloonPop(unittest.TestCase):
         game.spawn_timer = 0
         update_balloon_pop(game, 0.05)
         balloon = game.balloons[0]
+        self.assertFalse(type_balloon_pop(game, balloon.char.lower()))
+        self.assertEqual(game.score, 0)
+        balloon.y = 0.6
         self.assertTrue(type_balloon_pop(game, balloon.char.lower()))
         self.assertTrue(balloon.popping)
         self.assertEqual(game.score, 1)
@@ -653,6 +656,21 @@ class TestBalloonPop(unittest.TestCase):
         game.spawn_timer = 0
         update_balloon_pop(game, 0.05)
         self.assertTrue(game.balloons[0].char.isupper())
+
+    def test_a_balloon_outside_the_playfield_cannot_be_popped(self):
+        from kids_arcade import create_balloon_pop, type_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=6)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        balloon = game.balloons[0]
+        balloon.y = 1.2
+        self.assertFalse(type_balloon_pop(game, balloon.char))
+        balloon.y = -0.2
+        self.assertFalse(type_balloon_pop(game, balloon.char))
+        self.assertEqual(game.score, 0)
+        balloon.y = 0.98
+        self.assertTrue(type_balloon_pop(game, balloon.char))
 
     def test_missing_balloon_art_falls_back(self):
         from kids_arcade import arcade_sprite_path

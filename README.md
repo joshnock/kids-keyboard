@@ -175,7 +175,7 @@ Eight holes sit in a sunny garden, two rows of four. Moles pop up wearing t-shir
 
 #### Balloon Pop
 
-Letter balloons float up from the bottom. Type a letter to pop its balloon with a burst and a sound. There is no fail state: a balloon that floats off the top just leaves. A wrong key does nothing.
+Letter balloons float up from the bottom. Type a letter to pop its balloon with a burst and a sound. A balloon can be popped once it has come on screen, and not after it has left. There is no fail state: a balloon that floats off the top just leaves. A wrong key does nothing.
 
 - **Pace.** Beginner keeps a few slow balloons on screen. Medium and Advanced send more balloons, a little faster.
 - **Art.** Files in `assets/arcade/balloon_pop/` are used when present. Missing files fall back to drawn balloons.

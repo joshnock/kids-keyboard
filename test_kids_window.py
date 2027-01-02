@@ -2015,11 +2015,19 @@ def main_balloon():
                 widget = win.balloon_pop_widget
                 game = widget.game
                 game.spawn_timer = 0
-                pump(0.4)
-                live = [balloon for balloon in game.balloons if not balloon.popping]
-                if not live:
+                balloon = None
+                for _ in range(30):
+                    pump(0.1)
+                    live = [
+                        item
+                        for item in game.balloons
+                        if not item.popping and kids_arcade.balloon_visible(item)
+                    ]
+                    if live:
+                        balloon = live[0]
+                        break
+                if balloon is None:
                     raise RuntimeError("the game loop did not release a balloon")
-                balloon = live[0]
                 tap(win, letter_key(balloon.char.lower()), 38)
                 if not balloon.popping or game.score != 1:
                     raise RuntimeError("typing the balloon letter did not pop it")
