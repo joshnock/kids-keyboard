@@ -883,11 +883,17 @@ class TestCopyTheTune(unittest.TestCase):
         self.assertEqual(game.phase, "input")
 
     def test_starts_with_two_home_row_letters(self):
-        from kids_arcade import HOME_ROW, create_copy_tune
+        from kids_arcade import HOME_ROW, arcade_measurements, create_copy_tune
 
         game = create_copy_tune(difficulty="beginner", seed=12)
         self.assertEqual(len(game.sequence), 2)
         self.assertEqual("".join(game.keys), HOME_ROW.upper())
+        self.assertEqual(len(game.keys), 5)
+        layout = arcade_measurements("copy_the_tune")["suggested_layout_1280x800"]["keys"]["5"]
+        self.assertEqual(layout["scale"], 1.2)
+        pressed = arcade_measurements("copy_the_tune")["keys"]["lemon"]["states"]["pressed"]["letter_box"]["1x"]
+        rest = arcade_measurements("copy_the_tune")["keys"]["lemon"]["states"]["off"]["letter_box"]["1x"]
+        self.assertEqual(pressed["y"], rest["y"] + 20)
         self.assertTrue(all(char in game.keys for char in game.sequence))
 
     def test_a_correct_copy_grows_the_sequence(self):

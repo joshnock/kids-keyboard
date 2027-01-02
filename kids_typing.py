@@ -2402,7 +2402,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         ctx.show_text(label)
 
     def _draw_tune(self, ctx, width, height):
-        background = self.sprites.get("background")
+        background = self.sprites.get("backgrounds/bg_stage") or self.sprites.get("background")
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
@@ -2412,48 +2412,87 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if self.game is None:
             return
         view = kids_arcade.get_tune_state(self.game)
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        layout = (meas.get("suggested_layout_1280x800") or {})
         keys = view["keys"]
         count = max(1, len(keys))
-        gap = width * 0.012
-        key_w = min(110, (width * 0.9 - gap * (count - 1)) / count)
-        key_h = key_w * 1.15
+        key_layout = (layout.get("keys") or {}).get(str(count)) or {
+            "scale": 1.2 if count == 5 else (1.35 if count == 4 else 1.0),
+            "gap": 34,
+            "bottom": 700,
+            "centre_x": 640,
+        }
+        scale = float(key_layout["scale"]) * fit
+        canvas = meas.get("key_canvas_1x") or [256, 268]
+        anchor = (meas.get("key_anchor_1x") or {}).get("bottom_centre") or [128, 224]
+        body = meas.get("key_body_1x") or {"w": 168}
+        gap = float(key_layout.get("gap", 34)) * fit
+        key_w = float(body.get("w", 168)) * scale
         total = count * key_w + (count - 1) * gap
-        left = (width - total) / 2
-        top = height * 0.42
+        left = float(key_layout.get("centre_x", 640)) * fit - total / 2
+        bottom = float(key_layout.get("bottom", 700)) * fit
+        colours = kids_arcade.TUNE_KEY_COLOURS
+        key_meas = meas.get("keys") or {}
         for index, char in enumerate(keys):
-            x = left + index * (key_w + gap)
-            lit = view["lit"] and view["lit"].upper() == char.upper()
-            sprite = self.sprites.get("key_lit" if lit else "key")
-            if not _paint_sprite(ctx, sprite, x + key_w / 2, top + key_h / 2, max(key_w, key_h)):
-                if lit:
-                    ctx.set_source_rgb(1.0, 0.84, 0.28)
-                else:
-                    ctx.set_source_rgb(0.42, 0.36, 0.72)
-                radius = 16
-                ctx.new_path()
-                ctx.arc(x + radius, top + radius, radius, math.pi, 1.5 * math.pi)
-                ctx.arc(x + key_w - radius, top + radius, radius, 1.5 * math.pi, 2 * math.pi)
-                ctx.arc(x + key_w - radius, top + key_h - radius, radius, 0, 0.5 * math.pi)
-                ctx.arc(x + radius, top + key_h - radius, radius, 0.5 * math.pi, math.pi)
-                ctx.close_path()
-                ctx.fill()
-            ctx.set_source_rgb(0.12, 0.1, 0.08) if lit else ctx.set_source_rgb(1, 1, 1)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(key_w * 0.42)
-            extents = ctx.text_extents(char)
-            ctx.move_to(
-                x + key_w / 2 - extents.width / 2 - extents.x_bearing,
-                top + key_h / 2 - extents.height / 2 - extents.y_bearing,
+            cx = left + index * (key_w + gap) + key_w / 2
+            lit = bool(view["lit"] and view["lit"].upper() == char.upper())
+            pressed = lit and view.get("pressed")
+            if pressed and lit:
+                state = "pressed_lit"
+            elif pressed:
+                state = "pressed"
+            elif lit:
+                state = "lit"
+            else:
+                state = "off"
+            colour = colours[index % len(colours)]
+            sprite = self.sprites.get(f"keys/key_{colour}_{state}")
+            painted = sprite is not None and _paint_anchored(
+                ctx, sprite, canvas, anchor, cx, bottom, scale
             )
-            ctx.show_text(char)
-        ctx.set_source_rgb(1, 1, 1)
-        ctx.select_font_face("Sans", 0, 1)
-        ctx.set_font_size(32)
+            if not painted:
+                key_h = key_w * 1.15
+                top = bottom - key_h
+                ctx.set_source_rgb(1.0, 0.84, 0.28) if lit else ctx.set_source_rgb(0.42, 0.36, 0.72)
+                ctx.rectangle(cx - key_w / 2, top, key_w, key_h)
+                ctx.fill()
+            states = (key_meas.get(colour) or {}).get("states") or {}
+            box = ((states.get(state) or states.get("off") or {}).get("letter_box") or {}).get("1x") or {
+                "cx": 128,
+                "cy": 144 if pressed else 124,
+                "w": 148,
+                "h": 104,
+            }
+            font = 0.84 * box["h"] * scale
+            _draw_arcade_text(
+                ctx,
+                char,
+                cx + (box["cx"] - anchor[0]) * scale,
+                bottom + (box["cy"] - anchor[1]) * scale,
+                font,
+                box["w"] * scale * 0.90,
+                box["h"] * scale,
+                "#2C2416",
+            )
+        pip = layout.get("pip") or {"feet_x": 640, "feet_y": 444, "scale": 0.98}
+        mood = view.get("mood") or "idle"
+        bird = self.sprites.get(f"bird/bird_{mood}") or self.sprites.get("bird/bird_idle")
+        if bird is not None:
+            _paint_anchored(
+                ctx,
+                bird,
+                meas.get("bird_canvas_1x") or [440, 420],
+                (meas.get("bird_anchor_1x") or {}).get("feet_centre") or [220, 392],
+                float(pip["feet_x"]) * fit,
+                float(pip["feet_y"]) * fit,
+                float(pip.get("scale", 0.98)) * fit,
+            )
         prompt = "Watch" if view["phase"] == "show" else "Your turn"
-        extents = ctx.text_extents(prompt)
-        ctx.move_to(width / 2 - extents.width / 2, height * 0.28)
-        ctx.show_text(prompt)
+        _draw_arcade_text(ctx, prompt, width / 2, height * 0.08, 32, width * 0.4, 40, "#2C2416")
         label = f"Tune {view['length']}"
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        _select_arcade_font(ctx)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
         ctx.move_to(width - extents.width - 20, 46)

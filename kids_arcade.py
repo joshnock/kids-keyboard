@@ -1382,7 +1382,8 @@ def get_frog_state(state: FrogHopState) -> dict:
     }
 
 
-HOME_ROW = "asdfghjkl"
+HOME_ROW = "asdfg"
+TUNE_KEY_COLOURS = ("lemon", "cornflower", "leaf", "peach", "pink")
 TUNE_START_LENGTH = 2
 TUNE_FLASH = {"beginner": 0.85, "medium": 0.7, "advanced": 0.55}
 TUNE_GAP = 0.28
@@ -1399,6 +1400,8 @@ class CopyTuneState:
     input_index: int = 0
     timer: float = 0.4
     lit: str = ""
+    pressed: bool = False
+    mood: str = "idle"
     score: int = 0
     paused: bool = False
     rng: random.Random = field(default_factory=random.Random)
@@ -1438,6 +1441,7 @@ def _start_tune_show(state: CopyTuneState):
     state.input_index = 0
     state.timer = 0.35
     state.lit = ""
+    state.pressed = False
     state.events.append(("show", len(state.sequence)))
 
 
@@ -1450,12 +1454,14 @@ def update_copy_tune(state: CopyTuneState, dt: float):
             state.timer -= dt
             if state.timer <= 0:
                 state.lit = ""
+                state.pressed = False
         return
     state.timer -= dt
     if state.timer > 0:
         return
     if state.lit:
         state.lit = ""
+        state.pressed = False
         state.show_index += 1
         state.timer = TUNE_GAP
         if state.show_index >= len(state.sequence):
@@ -1467,6 +1473,8 @@ def update_copy_tune(state: CopyTuneState, dt: float):
         return
     char = state.sequence[state.show_index]
     state.lit = char
+    state.pressed = False
+    state.mood = "play_1" if state.show_index % 2 == 0 else "play_2"
     state.timer = tune_flash(state.difficulty)
     state.events.append(("lit", char))
 
@@ -1486,14 +1494,18 @@ def type_copy_tune(state: CopyTuneState, char: str) -> bool:
             state.lit = key
             break
     state.timer = 0.25
+    state.pressed = True
     if wanted != expected.upper():
+        state.mood = "oops"
         state.events.append(("replay", expected))
         _start_tune_show(state)
         return False
     state.input_index += 1
+    state.mood = "play_1" if state.input_index % 2 else "play_2"
     state.events.append(("typed", expected))
     if state.input_index >= len(state.sequence):
         state.score += 1
+        state.mood = "cheer"
         state.sequence.append(state.rng.choice(state.keys))
         state.events.append(("grew", len(state.sequence)))
         _start_tune_show(state)
@@ -1509,6 +1521,8 @@ def get_tune_state(state: CopyTuneState) -> dict:
     return {
         "keys": list(state.keys),
         "lit": state.lit,
+        "pressed": state.pressed,
+        "mood": state.mood,
         "phase": state.phase,
         "score": state.score,
         "length": len(state.sequence),
