@@ -983,6 +983,7 @@ class LetterFishingState:
     events: list = field(default_factory=list)
     wiggle: float = 0.0
     catch_timer: float = 0.0
+    hold_speech: bool = False
 
 
 def fishing_words(words) -> tuple:
@@ -1031,6 +1032,7 @@ def deal_fishing_round(state: LetterFishingState):
     """Show a new picture and three or four fish, one of them the right letter."""
     state.word = state.rng.choice(state.words)
     state.catch_timer = 0.0
+    state.hold_speech = False
     state.wiggle = 0.0
     target = state.word[0].lower()
     count = 3 if state.difficulty == "beginner" else state.rng.choice((3, 4))
@@ -1066,9 +1068,10 @@ def update_letter_fishing(state: LetterFishingState, dt: float):
         return
     if state.wiggle > 0:
         state.wiggle = max(0.0, state.wiggle - dt)
-    if state.catch_timer > 0:
-        state.catch_timer -= dt
-        if state.catch_timer <= 0:
+    if state.catch_timer > 0 or state.hold_speech:
+        if state.catch_timer > 0:
+            state.catch_timer = max(0.0, state.catch_timer - dt)
+        if state.catch_timer <= 0 and not state.hold_speech:
             deal_fishing_round(state)
         return
     for fish in state.fish:
@@ -1082,7 +1085,7 @@ def update_letter_fishing(state: LetterFishingState, dt: float):
 
 def type_letter_fishing(state: LetterFishingState, char: str) -> bool:
     """The picture's first letter catches the fish. A wrong letter only wiggles."""
-    if state.catch_timer > 0 or not state.word:
+    if state.catch_timer > 0 or state.hold_speech or not state.word:
         return False
     wanted = (char or "").upper()
     if not wanted:
@@ -1090,6 +1093,7 @@ def type_letter_fishing(state: LetterFishingState, char: str) -> bool:
     if wanted == state.word[0].upper():
         state.score += 1
         state.catch_timer = FISHING_CATCH_SECONDS
+        state.hold_speech = True
         state.events.append(("caught", state.word))
         return True
     state.wiggle = FISHING_WIGGLE_SECONDS
@@ -1118,8 +1122,8 @@ def get_fishing_state(state: LetterFishingState) -> dict:
         "score": state.score,
         "fish": drawn,
         "wiggle": state.wiggle,
-        "catching": state.catch_timer > 0,
-        "phrase": fishing_phrase(state.word) if state.catch_timer > 0 else "",
+        "catching": state.catch_timer > 0 or state.hold_speech,
+        "phrase": fishing_phrase(state.word) if state.catch_timer > 0 or state.hold_speech else "",
     }
 
 

@@ -743,6 +743,26 @@ class TestLetterFishing(unittest.TestCase):
         game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=6)
         self.assertTrue(all(fish.char.isupper() for fish in game.fish))
 
+    def test_the_next_picture_waits_for_the_catch_phrase(self):
+        from kids_arcade import (
+            FISHING_CATCH_SECONDS,
+            create_letter_fishing,
+            type_letter_fishing,
+            update_letter_fishing,
+        )
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish", "frog"), seed=8)
+        self.assertTrue(type_letter_fishing(game, "f"))
+        self.assertTrue(game.hold_speech)
+        update_letter_fishing(game, FISHING_CATCH_SECONDS + 0.2)
+        self.assertEqual(game.word, "fish")
+        self.assertEqual(game.score, 1)
+        game.hold_speech = False
+        update_letter_fishing(game, 0.05)
+        self.assertNotEqual(game.word, "")
+        self.assertFalse(game.hold_speech)
+        self.assertEqual(game.catch_timer, 0.0)
+
     def test_fish_keep_swimming(self):
         from kids_arcade import create_letter_fishing, update_letter_fishing
 

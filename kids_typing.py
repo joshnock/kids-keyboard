@@ -3534,6 +3534,31 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.letter_fishing_widget.theme = self.active_profile.theme or "simple"
         self.letter_fishing_widget.picture_word = None
 
+    def _release_fishing_catch(self, serial):
+        """Deal the next picture only after the catch phrase has finished."""
+        if serial != getattr(self, "_fishing_serial", 0) or self.mode != "letter_fishing":
+            return False
+        game = self.letter_fishing_widget.game
+        if game is not None:
+            game.hold_speech = False
+        return False
+
+    def _speak_fishing_catch(self, word):
+        """Stop the target word, then speak the catch before the next round."""
+        game = self.letter_fishing_widget.game
+        if game is not None:
+            game.hold_speech = True
+        self._fishing_serial = getattr(self, "_fishing_serial", 0) + 1
+        serial = self._fishing_serial
+        speaker = getattr(self, "speaker", None)
+        phrase = kids_arcade.fishing_phrase(word)
+        if speaker is None or not phrase:
+            self._release_fishing_catch(serial)
+            return
+        speaker.stop()
+        speaker.say(phrase, on_done=lambda: self._release_fishing_catch(serial))
+        GLib.timeout_add(3000, lambda: self._release_fishing_catch(serial))
+
     def _on_mini_arcade_events(self, events):
         if self.mode == "balloon_pop":
             for kind, value in events:
@@ -3548,10 +3573,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                     if speaker is not None and value:
                         speaker.say(value)
                 elif kind == "caught":
-                    speaker = getattr(self, "speaker", None)
-                    phrase = kids_arcade.fishing_phrase(value)
-                    if speaker is not None and phrase:
-                        speaker.say(phrase)
+                    self._speak_fishing_catch(value)
                     self._play_arcade_sound(
                         kids_arcade.fishing_hit_sound(self.letter_fishing_widget.game)
                     )

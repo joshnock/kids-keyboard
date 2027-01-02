@@ -182,7 +182,7 @@ Letter balloons float up from the bottom. Type a letter to pop its balloon with 
 
 #### Letter Fishing
 
-A word picture from the profile's theme is shown. Three or four fish swim by, each wearing a letter. Type the picture word's first letter to catch the right fish. The game says the catch, such as "F is for fish!" A wrong letter makes the fish wiggle. There is no penalty.
+A word picture from the profile's theme is shown. Three or four fish swim by, each wearing a letter. Type the picture word's first letter to catch the right fish. The game says the catch, such as "F is for fish!" The next picture waits until that phrase has finished. A wrong letter makes the fish wiggle. There is no penalty.
 
 - **Words.** The picture comes from the profile's unlocked Wordsmith words when any are unlocked.
 - **Art.** Files in `assets/arcade/letter_fishing/` are used when present. Missing files fall back to a drawn pond, picture, and fish.
