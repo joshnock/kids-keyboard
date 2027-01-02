@@ -1757,6 +1757,34 @@ def _arcade_has_nunito():
     return _ARCADE_NUNITO
 
 
+def _arcade_icon(path, width, height):
+    """Paint a gallery icon into a fixed box so every tile stays the same size."""
+    from gi.repository import GdkPixbuf
+
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
+    area = Gtk.DrawingArea()
+    area.set_size_request(width, height)
+    area.set_content_width(width)
+    area.set_content_height(height)
+
+    def draw(_area, ctx, alloc_w, alloc_h):
+        if alloc_w <= 0 or alloc_h <= 0 or pixbuf.get_width() <= 0:
+            return
+        scale = min(alloc_w / pixbuf.get_width(), alloc_h / pixbuf.get_height())
+        draw_w = pixbuf.get_width() * scale
+        draw_h = pixbuf.get_height() * scale
+        ctx.save()
+        ctx.translate((alloc_w - draw_w) / 2, (alloc_h - draw_h) / 2)
+        ctx.scale(scale, scale)
+        Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+        ctx.get_source().set_filter(cairo.FILTER_GOOD)
+        ctx.paint()
+        ctx.restore()
+
+    area.set_draw_func(draw)
+    return area
+
+
 def _select_arcade_font(ctx):
     if _arcade_has_nunito():
         ctx.select_font_face("Nunito", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
@@ -2290,16 +2318,16 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             ctx.set_source_rgb(0.12, 0.1, 0.08)
             _select_arcade_font(ctx)
             ctx.set_font_size(36)
-            label = view["word"] or ""
+            label = view.get("label") or ""
             extents = ctx.text_extents(label)
             ctx.move_to(width / 2 - extents.width / 2, height * 0.16)
             ctx.show_text(label)
         strip = (meas.get("label_strip_box") or {}).get("1x")
-        if strip and view.get("word"):
+        if strip and view.get("label"):
             font = float((meas.get("label_strip_box") or {}).get("recommended_font_px_1x") or 35)
             _draw_arcade_text(
                 ctx,
-                view["word"].upper(),
+                view["label"],
                 ox + strip["cx"] * scale,
                 oy + strip["cy"] * scale,
                 font * scale,
@@ -3458,21 +3486,23 @@ class KidsWindow(Gtk.ApplicationWindow):
         compact = len(kids_arcade.ARCADE_GAMES) > 4
         if compact:
             tile.add_css_class("compact")
-        tile.set_size_request(168 if compact else 220, 176 if compact else 240)
+        tile.set_size_request(248 if compact else 280, 214 if compact else 260)
+        tile.set_hexpand(False)
+        tile.set_vexpand(False)
 
         visual = Gtk.Box()
         visual.add_css_class("arcade-game-visual")
         visual.set_vexpand(True)
+        icon_w, icon_h = (196, 100) if compact else (220, 112)
         icon_path = kids_arcade.arcade_sprite_path(game["id"], "icon")
         if icon_path is not None:
-            icon = Gtk.Picture.new_for_filename(str(icon_path))
-            icon.set_can_shrink(True)
-            icon.set_content_fit(Gtk.ContentFit.CONTAIN)
-            icon.set_size_request(148 if compact else 190, 76 if compact else 100)
+            icon = _arcade_icon(icon_path, icon_w, icon_h)
         else:
             icon = Gtk.Label(label=game["icon"])
             icon.add_css_class("arcade-game-icon")
+            icon.set_size_request(icon_w, icon_h)
         visual.append(icon)
+        visual.set_size_request(icon_w, icon_h)
 
         title = Gtk.Label(label=game["title"])
         title.add_css_class("arcade-game-title")
@@ -3481,6 +3511,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         desc.set_wrap(True)
         desc.set_max_width_chars(22)
         desc.set_justify(Gtk.Justification.CENTER)
+        desc.set_size_request(-1, 36 if compact else 44)
         tile.append(visual)
         tile.append(title)
         tile.append(desc)

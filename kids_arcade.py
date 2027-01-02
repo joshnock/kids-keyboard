@@ -1004,6 +1004,7 @@ class LetterFishingState:
     wiggle: float = 0.0
     catch_timer: float = 0.0
     hold_speech: bool = False
+    letters: tuple = ()
 
 
 def fishing_words(words) -> tuple:
@@ -1024,10 +1025,24 @@ def fishing_phrase(word: str) -> str:
     return f"{text[0].upper()} is for {text}!"
 
 
-def _fishing_letter(letter: str, difficulty: str, rng: random.Random) -> str:
+def fishing_picture_label(letters, revealed: bool) -> str:
+    """Picture label. The first letter stays hidden until the catch."""
+    shown = [str(letter) for letter in letters or () if str(letter)]
+    if not shown:
+        return ""
+    if not revealed:
+        shown[0] = "_"
+    return " ".join(shown)
+
+
+def display_letters_for_fishing(word: str, difficulty: str, rng: random.Random) -> list:
     from kids_logic import display_letters
 
-    shown = display_letters(letter, difficulty, rng)
+    return display_letters(word, difficulty, rng)
+
+
+def _fishing_letter(letter: str, difficulty: str, rng: random.Random) -> str:
+    shown = display_letters_for_fishing(letter, difficulty, rng)
     return shown[0] if shown else letter.upper()
 
 
@@ -1051,6 +1066,7 @@ def create_letter_fishing(
 def deal_fishing_round(state: LetterFishingState):
     """Show a new picture and three or four fish, one of them the right letter."""
     state.word = state.rng.choice(state.words)
+    state.letters = tuple(display_letters_for_fishing(state.word, state.difficulty, state.rng))
     state.catch_timer = 0.0
     state.hold_speech = False
     state.wiggle = 0.0
@@ -1141,13 +1157,15 @@ def get_fishing_state(state: LetterFishingState) -> dict:
                 "bob": fish.bob,
             }
         )
+    catching = state.catch_timer > 0 or state.hold_speech
     return {
         "word": state.word,
+        "label": fishing_picture_label(state.letters, catching),
         "score": state.score,
         "fish": drawn,
         "wiggle": state.wiggle,
-        "catching": state.catch_timer > 0 or state.hold_speech,
-        "phrase": fishing_phrase(state.word) if state.catch_timer > 0 or state.hold_speech else "",
+        "catching": catching,
+        "phrase": fishing_phrase(state.word) if catching else "",
     }
 
 

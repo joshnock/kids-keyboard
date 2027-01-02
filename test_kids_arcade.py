@@ -743,6 +743,28 @@ class TestLetterFishing(unittest.TestCase):
         game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=6)
         self.assertTrue(all(fish.char.isupper() for fish in game.fish))
 
+    def test_the_picture_label_hides_the_first_letter_until_the_catch(self):
+        from kids_arcade import create_letter_fishing, get_fishing_state, type_letter_fishing
+
+        beginner = create_letter_fishing(difficulty="beginner", words=("cat",), seed=6)
+        self.assertEqual(get_fishing_state(beginner)["label"], "_ A T")
+        self.assertTrue(type_letter_fishing(beginner, "c"))
+        self.assertEqual(get_fishing_state(beginner)["label"], "C A T")
+
+        medium = create_letter_fishing(difficulty="medium", words=("cat",), seed=6)
+        self.assertEqual(get_fishing_state(medium)["label"], "_ a t")
+        self.assertTrue(type_letter_fishing(medium, "c"))
+        self.assertEqual(get_fishing_state(medium)["label"], "c a t")
+
+        advanced = create_letter_fishing(difficulty="advanced", words=("cat",), seed=6)
+        hidden = get_fishing_state(advanced)["label"].split()
+        self.assertEqual(hidden[0], "_")
+        self.assertEqual("".join(hidden[1:]).lower(), "at")
+        self.assertTrue(type_letter_fishing(advanced, "c"))
+        revealed = get_fishing_state(advanced)["label"].split()
+        self.assertEqual("".join(revealed).lower(), "cat")
+        self.assertEqual(revealed[1:], hidden[1:])
+
     def test_the_next_picture_waits_for_the_catch_phrase(self):
         from kids_arcade import (
             FISHING_CATCH_SECONDS,
@@ -788,6 +810,17 @@ class TestLetterFishing(unittest.TestCase):
         picture = data["prompt_frame"]["picture_box"]["1x"]
         self.assertEqual((picture["x"], picture["y"], picture["w"], picture["h"]), (41, 41, 238, 238))
         self.assertEqual(data["prompt_frame"]["word_picture_256_scale"], 0.85)
+
+    def test_gallery_icons_share_the_arcade_canvas(self):
+        import struct
+        from kids_arcade import ARCADE_GAMES, arcade_sprite_path
+
+        for game in ARCADE_GAMES:
+            path = arcade_sprite_path(game["id"], "icon", prefer_2x=False)
+            self.assertIsNotNone(path, game["id"])
+            data = path.read_bytes()
+            width, height = struct.unpack(">II", data[16:24])
+            self.assertEqual((width, height), (574, 292), game["id"])
 
 
 class TestFrogHop(unittest.TestCase):
