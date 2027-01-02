@@ -2091,7 +2091,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
-            ctx.set_source_rgb(0.45, 0.78, 0.92)
+            ctx.set_source_rgb(0.22, 0.48, 0.68)
             ctx.rectangle(0, 0, width, height * 0.28)
             ctx.fill()
             ctx.set_source_rgb(0.18, 0.48, 0.72)
@@ -2105,7 +2105,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if picture is not None:
             _paint_sprite(ctx, picture, width / 2, height * 0.16, pic_size)
         else:
-            ctx.set_source_rgb(1, 1, 1)
+            ctx.set_source_rgb(0.12, 0.1, 0.08)
             ctx.select_font_face("Sans", 0, 1)
             ctx.set_font_size(36)
             label = view["word"] or ""
@@ -2155,7 +2155,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             ctx.move_to(width / 2 - extents.width / 2, height * 0.34)
             ctx.show_text(view["phrase"])
         label = f"Fish {view['score']}"
-        ctx.set_source_rgb(1, 1, 1)
+        ctx.set_source_rgb(0.12, 0.1, 0.08)
         ctx.select_font_face("Sans", 0, 1)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
@@ -3543,7 +3543,11 @@ class KidsWindow(Gtk.ApplicationWindow):
             return
         if self.mode == "letter_fishing":
             for kind, value in events:
-                if kind == "caught":
+                if kind == "round":
+                    speaker = getattr(self, "speaker", None)
+                    if speaker is not None and value:
+                        speaker.say(value)
+                elif kind == "caught":
                     speaker = getattr(self, "speaker", None)
                     phrase = kids_arcade.fishing_phrase(value)
                     if speaker is not None and phrase:

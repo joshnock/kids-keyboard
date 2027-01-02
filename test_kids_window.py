@@ -2087,6 +2087,9 @@ def main_fishing():
                 game = win.letter_fishing_widget.game
                 if not game.word or not game.fish:
                     raise RuntimeError("fishing did not deal a picture and fish")
+                pump(0.2)
+                if game.word not in win.speaker.said:
+                    raise RuntimeError(f"the picture word was not spoken: {win.speaker.said}")
                 picture = word_picture_path(game.word, win.active_profile.theme or "simple")
                 if picture is None:
                     raise RuntimeError(f"no picture for {game.word}")
