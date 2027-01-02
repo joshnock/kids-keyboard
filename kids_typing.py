@@ -1723,6 +1723,22 @@ def _paint_sprite(ctx, pixbuf, cx, cy, size):
     return True
 
 
+def _paint_sprite_cover(ctx, pixbuf, width, height):
+    """Scale a background so it covers the playfield, cropping the overflow."""
+    if pixbuf is None:
+        return False
+    img_w = max(pixbuf.get_width(), 1)
+    img_h = max(pixbuf.get_height(), 1)
+    cover = max(width / img_w, height / img_h)
+    ctx.save()
+    ctx.translate((width - img_w * cover) / 2, (height - img_h * cover) / 2)
+    ctx.scale(cover, cover)
+    Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+    ctx.paint()
+    ctx.restore()
+    return True
+
+
 class MiniArcadeWidget(Gtk.DrawingArea):
     """Shared loop for the newer arcade games. Each game draws its own placeholders."""
 
@@ -1787,7 +1803,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
     def _draw_balloons(self, ctx, width, height):
         background = self.sprites.get("background")
         if background is not None:
-            _paint_sprite(ctx, background, width / 2, height / 2, max(width, height))
+            _paint_sprite_cover(ctx, background, width, height)
         else:
             ctx.set_source_rgb(0.55, 0.82, 0.98)
             ctx.rectangle(0, 0, width, height)
@@ -1831,17 +1847,19 @@ class MiniArcadeWidget(Gtk.DrawingArea):
                 ctx.move_to(x, y + size * 0.42)
                 ctx.line_to(x, y + size * 0.72)
                 ctx.stroke()
-            ctx.set_source_rgb(1, 1, 1)
+            ctx.set_source_rgb(0.17, 0.14, 0.09)
             ctx.select_font_face("Sans", 0, 1)
             ctx.set_font_size(size * 0.42)
             extents = ctx.text_extents(balloon["char"])
             ctx.move_to(x - extents.width / 2 - extents.x_bearing, y - extents.height / 2 - extents.y_bearing)
             ctx.show_text(balloon["char"])
+        label = f"Balloons {self.game.score}"
         ctx.set_source_rgb(0.17, 0.14, 0.09)
         ctx.select_font_face("Sans", 0, 1)
         ctx.set_font_size(28)
-        ctx.move_to(24, 42)
-        ctx.show_text(f"Balloons {self.game.score}")
+        extents = ctx.text_extents(label)
+        ctx.move_to(width - extents.width - 20, 46)
+        ctx.show_text(label)
 
 
 class KidsWindow(Gtk.ApplicationWindow):
@@ -1937,7 +1955,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.back.set_margin_start(16)
         self.back.set_margin_top(14)
         self.back.set_visible(False)
-        self.back.connect("clicked", lambda *_args: self.show_home())
+        self.back.connect("clicked", lambda *_args: self._on_back_clicked())
 
         self.watermark = Gtk.Label(label=WATERMARK)
         self.watermark.set_justify(Gtk.Justification.RIGHT)
@@ -3156,6 +3174,13 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.whack_widget.last_update = GLib.get_monotonic_time()
         self.whack_widget.start()
         self.stack.set_visible_child_name("whack_a_mole")
+
+    def _on_back_clicked(self):
+        """The Arcade button returns to the gallery. Other screens go home."""
+        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop"):
+            self.show_arcade()
+            return
+        self.show_home()
 
     def show_balloon_pop(self):
         """Start Balloon Pop."""
