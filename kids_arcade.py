@@ -2,7 +2,7 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
-Letter Invaders, Whack-a-Mole, Balloon Pop, Letter Fishing, and Frog Hop live here. Drawing stays in the window.
+Letter Invaders, Whack-a-Mole, Balloon Pop, Letter Fishing, Frog Hop, and Copy the Tune live here. Drawing stays in the window.
 """
 import json
 import random
@@ -43,6 +43,12 @@ ARCADE_GAMES = (
         "title": "Frog Hop",
         "icon": "🐸",
         "blurb": "Hop across the letter lily pads!",
+    },
+    {
+        "id": "copy_the_tune",
+        "title": "Copy the Tune",
+        "icon": "🎵",
+        "blurb": "Watch the letters, then type them back!",
     },
 )
 
@@ -1373,6 +1379,154 @@ def get_frog_state(state: FrogHopState) -> dict:
         "splash": state.splash,
         "celebrate": state.celebrate > 0,
         "next_row": state.frog_row + 1,
+    }
+
+
+HOME_ROW = "asdfg"
+TUNE_KEY_COLOURS = ("lemon", "cornflower", "leaf", "peach", "pink")
+TUNE_START_LENGTH = 2
+TUNE_FLASH = {"beginner": 0.85, "medium": 0.7, "advanced": 0.55}
+TUNE_GAP = 0.28
+
+
+@dataclass
+class CopyTuneState:
+    """Simon-style home-row letters. A mistake replays the same sequence."""
+    keys: List[str] = field(default_factory=list)
+    sequence: List[str] = field(default_factory=list)
+    difficulty: str = "beginner"
+    phase: str = "show"
+    show_index: int = 0
+    input_index: int = 0
+    timer: float = 0.4
+    lit: str = ""
+    pressed: bool = False
+    mood: str = "idle"
+    score: int = 0
+    paused: bool = False
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+    events: list = field(default_factory=list)
+
+
+def tune_flash(difficulty: str) -> float:
+    return TUNE_FLASH.get(difficulty, TUNE_FLASH["beginner"])
+
+
+def _tune_key(letter: str, difficulty: str, rng: random.Random) -> str:
+    from kids_logic import display_letters
+
+    shown = display_letters(letter, difficulty, rng)
+    return shown[0] if shown else letter.upper()
+
+
+def create_copy_tune(difficulty: str = "beginner", seed: Optional[int] = None) -> CopyTuneState:
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    state = CopyTuneState(
+        difficulty=difficulty,
+        keys=[_tune_key(letter, difficulty, rng) for letter in HOME_ROW],
+        rng=rng,
+        sound_rng=sound_rng,
+    )
+    for _ in range(TUNE_START_LENGTH):
+        state.sequence.append(state.rng.choice(state.keys))
+    _start_tune_show(state)
+    return state
+
+
+def _start_tune_show(state: CopyTuneState):
+    state.phase = "show"
+    state.show_index = 0
+    state.input_index = 0
+    state.timer = 0.35
+    state.lit = ""
+    state.pressed = False
+    state.events.append(("show", len(state.sequence)))
+
+
+def update_copy_tune(state: CopyTuneState, dt: float):
+    """Light each letter in turn, then wait for the child to type it back."""
+    if state.paused:
+        return
+    if dt < 0 or state.phase != "show":
+        if state.lit and state.phase != "show":
+            state.timer -= dt
+            if state.timer <= 0:
+                state.lit = ""
+                state.pressed = False
+        return
+    state.timer -= dt
+    if state.timer > 0:
+        return
+    if state.lit:
+        state.lit = ""
+        state.pressed = False
+        state.show_index += 1
+        state.timer = TUNE_GAP
+        if state.show_index >= len(state.sequence):
+            state.phase = "input"
+            state.events.append(("listen", len(state.sequence)))
+        return
+    if state.show_index >= len(state.sequence):
+        state.phase = "input"
+        return
+    char = state.sequence[state.show_index]
+    state.lit = char
+    state.pressed = False
+    state.mood = "play_1" if state.show_index % 2 == 0 else "play_2"
+    state.timer = tune_flash(state.difficulty)
+    state.events.append(("lit", char))
+
+
+def type_copy_tune(state: CopyTuneState, char: str) -> bool:
+    """Accept the next letter. A mistake replays the sequence."""
+    if state.phase != "input":
+        return False
+    wanted = (char or "").upper()
+    if not wanted:
+        return False
+    expected = state.sequence[state.input_index]
+    state.lit = char.upper() if expected.isupper() else char.lower()
+    # Light the key that was typed when it is one of the home-row keys.
+    for key in state.keys:
+        if key.upper() == wanted:
+            state.lit = key
+            break
+    state.timer = 0.25
+    state.pressed = True
+    if wanted != expected.upper():
+        state.mood = "oops"
+        state.events.append(("replay", expected))
+        _start_tune_show(state)
+        return False
+    state.input_index += 1
+    state.mood = "play_1" if state.input_index % 2 else "play_2"
+    state.events.append(("typed", expected))
+    if state.input_index >= len(state.sequence):
+        state.score += 1
+        state.mood = "cheer"
+        state.sequence.append(state.rng.choice(state.keys))
+        state.events.append(("grew", len(state.sequence)))
+        _start_tune_show(state)
+        return True
+    return True
+
+
+def tune_hit_sound(state: CopyTuneState) -> str:
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def get_tune_state(state: CopyTuneState) -> dict:
+    return {
+        "keys": list(state.keys),
+        "lit": state.lit,
+        "pressed": state.pressed,
+        "mood": state.mood,
+        "phase": state.phase,
+        "score": state.score,
+        "length": len(state.sequence),
+        "typed": state.input_index,
     }
 
 

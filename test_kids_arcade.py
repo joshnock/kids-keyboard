@@ -858,5 +858,73 @@ class TestFrogHop(unittest.TestCase):
         self.assertIsNone(arcade_sprite_path("frog_hop", "frog", root="/tmp/kids-no-such-art"))
 
 
+class TestCopyTheTune(unittest.TestCase):
+    """Copy the Tune starts with two home-row letters and grows after a match."""
+
+    def _finish_show(self, game):
+        from kids_arcade import update_copy_tune
+
+        for _ in range(80):
+            if game.phase == "input":
+                return
+            update_copy_tune(game, 0.1)
+        self.fail("the tune never finished showing")
+
+    def test_a_paused_show_waits_for_the_letter(self):
+        from kids_arcade import create_copy_tune, update_copy_tune
+
+        game = create_copy_tune(difficulty="beginner", seed=12)
+        game.paused = True
+        update_copy_tune(game, 2.0)
+        self.assertEqual(game.phase, "show")
+        self.assertEqual(game.lit, "")
+        game.paused = False
+        self._finish_show(game)
+        self.assertEqual(game.phase, "input")
+
+    def test_starts_with_two_home_row_letters(self):
+        from kids_arcade import HOME_ROW, arcade_measurements, create_copy_tune
+
+        game = create_copy_tune(difficulty="beginner", seed=12)
+        self.assertEqual(len(game.sequence), 2)
+        self.assertEqual("".join(game.keys), HOME_ROW.upper())
+        self.assertEqual(len(game.keys), 5)
+        layout = arcade_measurements("copy_the_tune")["suggested_layout_1280x800"]["keys"]["5"]
+        self.assertEqual(layout["scale"], 1.2)
+        pressed = arcade_measurements("copy_the_tune")["keys"]["lemon"]["states"]["pressed"]["letter_box"]["1x"]
+        rest = arcade_measurements("copy_the_tune")["keys"]["lemon"]["states"]["off"]["letter_box"]["1x"]
+        self.assertEqual(pressed["y"], rest["y"] + 20)
+        self.assertTrue(all(char in game.keys for char in game.sequence))
+
+    def test_a_correct_copy_grows_the_sequence(self):
+        from kids_arcade import create_copy_tune, type_copy_tune
+
+        game = create_copy_tune(difficulty="beginner", seed=13)
+        self._finish_show(game)
+        first = list(game.sequence)
+        for char in first:
+            self.assertTrue(type_copy_tune(game, char.lower()))
+        self.assertEqual(game.score, 1)
+        self.assertEqual(len(game.sequence), 3)
+        self.assertEqual(game.sequence[:2], first)
+
+    def test_a_mistake_replays_the_same_sequence(self):
+        from kids_arcade import create_copy_tune, type_copy_tune
+
+        game = create_copy_tune(difficulty="beginner", seed=14)
+        self._finish_show(game)
+        before = list(game.sequence)
+        wrong = "a" if before[0].lower() != "a" else "s"
+        self.assertFalse(type_copy_tune(game, wrong))
+        self.assertEqual(game.sequence, before)
+        self.assertEqual(game.score, 0)
+        self.assertEqual(game.phase, "show")
+
+    def test_missing_tune_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("copy_the_tune", "key", root="/tmp/kids-no-such-art"))
+
+
 if __name__ == "__main__":
     unittest.main()
