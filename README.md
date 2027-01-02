@@ -7,7 +7,7 @@
 
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
-- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt.
+- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt. In **Balloon Pop**, letter balloons float up and a typed letter pops its balloon.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
 - **Login practice:** after a parent saves a student ID, a password, or both in Settings, the child can open Login on the home screen. Practice types the username first, then the password. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
@@ -173,6 +173,13 @@ Eight holes sit in a sunny garden, two rows of four. Moles pop up wearing t-shir
 - **Variety.** Every pop gets a random shirt colour, and every game gets a random garden background: day, veggie patch, or evening meadow.
 - **Art.** The art lives in `assets/arcade/whack-a-mole/` (moles, holes, dirt puffs, bonk stars, backgrounds). If a file is missing, the game draws a simple Cairo placeholder instead.
 
+#### Balloon Pop
+
+Letter balloons float up from the bottom. Type a letter to pop its balloon with a burst and a sound. There is no fail state: a balloon that floats off the top just leaves. A wrong key does nothing.
+
+- **Pace.** Beginner keeps a few slow balloons on screen. Medium and Advanced send more balloons, a little faster.
+- **Art.** Files in `assets/arcade/balloon_pop/` are used when present. Missing files fall back to drawn balloons.
+
 ## Parents
 
 There is no settings button. The way out is the same chord that opens settings.
@@ -265,7 +272,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_voice.py` | The voice roster, the xAI download, the mp3 cache, and the keyring |
 | `kids_mix.py` | Decode, mix, and the one playback stream. Also the rule that a toddler word is not spoken until every required clip is in memory |
 | `kids_ring.py` | The donut that fills while the exit chord is held |
-| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, and Whack-a-Mole moles and layout |
+| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, Whack-a-Mole, and Balloon Pop |
 | `kids_profiles.py` | Profiles, themes, the saved difficulty, and each profile's Wordsmith level |
 | `kids_password.py` | Keyring storage and the username and password practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
@@ -289,6 +296,7 @@ python3 test_kids_window.py --focus
 python3 test_kids_window.py --arcade
 python3 test_kids_window.py --arcade-gallery
 python3 test_kids_window.py --whack
+python3 test_kids_window.py --balloon
 KIDS_SHOT_DIR=/tmp/shots python3 test_kids_window.py --arcade-screenshots
 ```
 

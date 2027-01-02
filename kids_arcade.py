@@ -2,7 +2,7 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
-Letter Invaders and Whack-a-Mole live here. Drawing stays in the window.
+Letter Invaders, Whack-a-Mole, and Balloon Pop live here. Drawing stays in the window.
 """
 import random
 import math
@@ -24,6 +24,12 @@ ARCADE_GAMES = (
         "title": "Whack-a-Mole",
         "icon": "🔨",
         "blurb": "Type the letter on the mole's shirt!",
+    },
+    {
+        "id": "balloon_pop",
+        "title": "Balloon Pop",
+        "icon": "🎈",
+        "blurb": "Pop the letter balloons!",
     },
 )
 
@@ -724,6 +730,174 @@ def get_moles_state(state: WhackState) -> List[dict]:
             }
         )
     return moles
+
+
+def arcade_sprite_path(game_id: str, name: str, root=None, prefer_2x: bool = True):
+    """Art file under assets/arcade/<game_id>/, or None so the game draws a placeholder."""
+    if not game_id or not name or ".." in game_id or ".." in name:
+        return None
+    if "/" in game_id or name.startswith("/"):
+        return None
+    base = Path(root) if root is not None else Path(__file__).resolve().parent / "assets" / "arcade" / game_id
+    names = [f"{name}@2x.png", f"{name}.png"] if prefer_2x else [f"{name}.png"]
+    for candidate in names:
+        path = base / candidate
+        if path.is_file():
+            return path
+    return None
+
+
+BALLOON_COLORS = (
+    (0.93, 0.33, 0.38),
+    (0.98, 0.62, 0.22),
+    (0.35, 0.68, 0.95),
+    (0.55, 0.78, 0.38),
+    (0.72, 0.48, 0.90),
+    (0.98, 0.82, 0.28),
+)
+BALLOON_PACE = {
+    "beginner": {"interval": 2.2, "rise": 12.0, "max_up": 3},
+    "medium": {"interval": 1.6, "rise": 9.0, "max_up": 4},
+    "advanced": {"interval": 1.2, "rise": 7.0, "max_up": 5},
+}
+BALLOON_POP_SECONDS = 0.45
+
+
+@dataclass
+class Balloon:
+    """One letter balloon floating up from the bottom."""
+    char: str
+    x: float
+    y: float
+    speed: float
+    color: tuple
+    sway: float
+    phase: float = 0.0
+    popping: bool = False
+    pop_timer: float = 0.0
+
+
+@dataclass
+class BalloonPopState:
+    """Balloon Pop stays gentle: a missed balloon just floats away."""
+    balloons: List[Balloon] = field(default_factory=list)
+    score: int = 0
+    spawn_timer: float = 0.2
+    difficulty: str = "beginner"
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+    events: list = field(default_factory=list)
+
+
+def balloon_pace(difficulty: str) -> dict:
+    return BALLOON_PACE.get(difficulty, BALLOON_PACE["beginner"])
+
+
+def create_balloon_pop(difficulty: str = "beginner", seed: Optional[int] = None) -> BalloonPopState:
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    return BalloonPopState(difficulty=difficulty, rng=rng, sound_rng=sound_rng)
+
+
+def _balloon_live(state: BalloonPopState):
+    return [balloon for balloon in state.balloons if not balloon.popping]
+
+
+def _spawn_balloon(state: BalloonPopState):
+    pace = balloon_pace(state.difficulty)
+    if len(_balloon_live(state)) >= pace["max_up"]:
+        return
+    showing = {balloon.char.upper() for balloon in _balloon_live(state)}
+    char = random_display_letter(state.difficulty, state.rng)
+    for _ in range(12):
+        if char.upper() not in showing:
+            break
+        char = random_display_letter(state.difficulty, state.rng)
+    state.balloons.append(
+        Balloon(
+            char=char,
+            x=state.rng.uniform(0.12, 0.88),
+            y=1.08,
+            speed=1.0 / pace["rise"],
+            color=state.rng.choice(BALLOON_COLORS),
+            sway=state.rng.uniform(0.012, 0.03),
+            phase=state.rng.uniform(0.0, math.tau),
+        )
+    )
+    state.events.append(("spawned", char))
+
+
+def update_balloon_pop(state: BalloonPopState, dt: float):
+    """Float balloons upward. One that leaves the top is gone, with no penalty."""
+    if dt < 0:
+        return
+    pace = balloon_pace(state.difficulty)
+    state.spawn_timer -= dt
+    if state.spawn_timer <= 0:
+        _spawn_balloon(state)
+        state.spawn_timer = pace["interval"]
+    kept = []
+    for balloon in state.balloons:
+        if balloon.popping:
+            balloon.pop_timer -= dt
+            if balloon.pop_timer > 0:
+                kept.append(balloon)
+            continue
+        balloon.phase += dt * 2.2
+        balloon.y -= balloon.speed * dt
+        balloon.x += math.sin(balloon.phase) * balloon.sway * dt
+        balloon.x = min(0.92, max(0.08, balloon.x))
+        if balloon.y > -0.12:
+            kept.append(balloon)
+    state.balloons = kept
+
+
+def type_balloon_pop(state: BalloonPopState, char: str) -> bool:
+    """Pop the matching balloon. A wrong letter does nothing."""
+    wanted = (char or "").upper()
+    if not wanted:
+        return False
+    matches = [
+        balloon
+        for balloon in state.balloons
+        if not balloon.popping and balloon.char.upper() == wanted
+    ]
+    if not matches:
+        return False
+    # The highest balloon is the one about to float away.
+    target = min(matches, key=lambda balloon: balloon.y)
+    target.popping = True
+    target.pop_timer = BALLOON_POP_SECONDS
+    state.score += 1
+    state.events.append(("popped", target.char))
+    return True
+
+
+def balloon_hit_sound(state: BalloonPopState) -> str:
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def balloon_miss_sound(state: BalloonPopState) -> str:
+    return "silence"
+
+
+def get_balloons_state(state: BalloonPopState) -> List[dict]:
+    drawn = []
+    for balloon in state.balloons:
+        progress = 0.0
+        if balloon.popping and BALLOON_POP_SECONDS:
+            progress = 1.0 - max(0.0, balloon.pop_timer / BALLOON_POP_SECONDS)
+        drawn.append(
+            {
+                "char": balloon.char,
+                "x": balloon.x,
+                "y": balloon.y,
+                "color": balloon.color,
+                "popping": balloon.popping,
+                "pop_progress": progress,
+            }
+        )
+    return drawn
 
 
 def get_letters_state(state: LetterInvadersState) -> List[dict]:

@@ -613,5 +613,52 @@ class TestWhackAMole(unittest.TestCase):
         self.assertEqual(backgrounds, set(WHACK_BACKGROUNDS))
 
 
+class TestBalloonPop(unittest.TestCase):
+    """Balloon Pop has no fail state. A missed balloon just floats away."""
+
+    def test_balloons_float_up_and_leave_without_a_penalty(self):
+        from kids_arcade import create_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=3)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        self.assertEqual(len(game.balloons), 1)
+        balloon = game.balloons[0]
+        start_y = balloon.y
+        update_balloon_pop(game, 1.0)
+        self.assertLess(balloon.y, start_y)
+        balloon.y = -0.2
+        game.spawn_timer = 999
+        update_balloon_pop(game, 0.05)
+        self.assertEqual(game.balloons, [])
+        self.assertEqual(game.score, 0)
+
+    def test_typing_a_letter_pops_its_balloon(self):
+        from kids_arcade import create_balloon_pop, type_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=4)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        balloon = game.balloons[0]
+        self.assertTrue(type_balloon_pop(game, balloon.char.lower()))
+        self.assertTrue(balloon.popping)
+        self.assertEqual(game.score, 1)
+        self.assertFalse(type_balloon_pop(game, "q" if balloon.char.lower() != "q" else "x"))
+        self.assertEqual(game.score, 1)
+
+    def test_beginner_balloons_are_uppercase(self):
+        from kids_arcade import create_balloon_pop, update_balloon_pop
+
+        game = create_balloon_pop(difficulty="beginner", seed=5)
+        game.spawn_timer = 0
+        update_balloon_pop(game, 0.05)
+        self.assertTrue(game.balloons[0].char.isupper())
+
+    def test_missing_balloon_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("balloon_pop", "balloon", root="/tmp/kids-no-such-art"))
+
+
 if __name__ == "__main__":
     unittest.main()
