@@ -790,5 +790,67 @@ class TestLetterFishing(unittest.TestCase):
         self.assertEqual(data["prompt_frame"]["word_picture_256_scale"], 0.85)
 
 
+class TestFrogHop(unittest.TestCase):
+    """Frog Hop moves on the next row's letter and only splashes on a miss."""
+
+    def _hop_next(self, game):
+        from kids_arcade import type_frog_hop, update_frog_hop
+
+        nxt = [pad for pad in game.pads if pad.row == game.frog_row + 1]
+        self.assertTrue(nxt)
+        self.assertTrue(type_frog_hop(game, nxt[0].char.lower()))
+        update_frog_hop(game, 0.4)
+        return nxt[0]
+
+    def test_beginner_pond_has_two_pads_a_row(self):
+        from kids_arcade import FROG_ROWS, create_frog_hop
+
+        game = create_frog_hop(difficulty="beginner", seed=8)
+        self.assertEqual(game.frog_row, -1)
+        self.assertEqual(len(game.pads), FROG_ROWS * 2)
+        self.assertTrue(all(pad.char.isupper() for pad in game.pads))
+
+    def test_a_next_row_letter_hops_the_frog(self):
+        from kids_arcade import create_frog_hop
+
+        game = create_frog_hop(difficulty="beginner", seed=9)
+        pad = self._hop_next(game)
+        self.assertEqual(game.frog_row, 0)
+        self.assertIn(("hopped", pad.char), game.events)
+
+    def test_a_wrong_letter_splashes_without_reset(self):
+        from kids_arcade import create_frog_hop, type_frog_hop
+
+        game = create_frog_hop(difficulty="beginner", seed=10)
+        self._hop_next(game)
+        row = game.frog_row
+        wrong = "q"
+        next_letters = {pad.char.upper() for pad in game.pads if pad.row == game.frog_row + 1}
+        if wrong in next_letters:
+            wrong = "x"
+        self.assertFalse(type_frog_hop(game, wrong))
+        self.assertEqual(game.frog_row, row)
+        self.assertGreater(game.splash, 0)
+        self.assertEqual(game.score, 0)
+
+    def test_reaching_the_far_bank_starts_a_new_pond(self):
+        from kids_arcade import FROG_CELEBRATE_SECONDS, FROG_ROWS, create_frog_hop, update_frog_hop
+
+        game = create_frog_hop(difficulty="beginner", seed=11)
+        for _ in range(FROG_ROWS):
+            self._hop_next(game)
+        update_frog_hop(game, 0.05)
+        self.assertGreater(game.celebrate, 0)
+        update_frog_hop(game, FROG_CELEBRATE_SECONDS + 0.05)
+        self.assertEqual(game.score, 1)
+        self.assertEqual(game.frog_row, -1)
+        self.assertEqual(game.ponds, 1)
+
+    def test_missing_frog_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("frog_hop", "frog", root="/tmp/kids-no-such-art"))
+
+
 if __name__ == "__main__":
     unittest.main()
