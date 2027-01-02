@@ -7,7 +7,7 @@
 
 - **Infant mode:** smash any key and a big on-screen key shows the letter or number and says it aloud.
 - **Toddler mode:** one short word at a time (`cat`, `sun`, `fish`…). The app says the word, shows a friendly picture of it, then waits for each letter in order and speaks it as the child types. Hold Space for a picture-keyboard hint.
-- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt. In **Balloon Pop**, letter balloons float up and a typed letter pops its balloon.
+- **Arcade:** a gallery of letter games. In **Letter Invaders**, falling letters get faster one level at a time as the child types clean runs. In **Whack-a-Mole**, moles pop up wearing a big letter on their t-shirt. In **Balloon Pop**, letter balloons float up and a typed letter pops its balloon. In **Letter Fishing**, a word picture is shown and the child catches the fish wearing that word's first letter.
 - **Child-proof:** the window is the whole screen, there is no settings button, and desktop shortcuts are inhibited. Parents get in or out with a four-key chord.
 - **Login practice:** after a parent saves a student ID, a password, or both in Settings, the child can open Login on the home screen. Practice types the username first, then the password. Early rounds show the characters; later rounds hide them, then use dots like a login.
 - **Many voices:** 28 Grok voices, 10 picked at random per launch. Clips are cached on disk, so the API is only called for sounds not heard before.
@@ -180,6 +180,13 @@ Letter balloons float up from the bottom. Type a letter to pop its balloon with 
 - **Pace.** Beginner keeps a few slow balloons on screen. Medium and Advanced send more balloons, a little faster.
 - **Art.** Files in `assets/arcade/balloon_pop/` are used when present. Missing files fall back to drawn balloons.
 
+#### Letter Fishing
+
+A word picture from the profile's theme is shown. Three or four fish swim by, each wearing a letter. Type the picture word's first letter to catch the right fish. The game says the catch, such as "F is for fish!" The next picture waits until that phrase has finished. A wrong letter makes the fish wiggle. There is no penalty.
+
+- **Words.** The picture comes from the profile's unlocked Wordsmith words when any are unlocked.
+- **Art.** Files in `assets/arcade/letter_fishing/` are used when present. Missing files fall back to a drawn pond, picture, and fish.
+
 ## Parents
 
 There is no settings button. The way out is the same chord that opens settings.
@@ -272,7 +279,7 @@ gtk4-update-icon-cache -f ~/.local/share/icons/hicolor
 | `kids_voice.py` | The voice roster, the xAI download, the mp3 cache, and the keyring |
 | `kids_mix.py` | Decode, mix, and the one playback stream. Also the rule that a toddler word is not spoken until every required clip is in memory |
 | `kids_ring.py` | The donut that fills while the exit chord is held |
-| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, Whack-a-Mole, and Balloon Pop |
+| `kids_arcade.py` | Arcade game logic without GTK: the gallery list, Letter Invaders levels, Whack-a-Mole, Balloon Pop, and Letter Fishing |
 | `kids_profiles.py` | Profiles, themes, the saved difficulty, and each profile's Wordsmith level |
 | `kids_password.py` | Keyring storage and the username and password practice lesson |
 | `test_kids_*.py` | Tests for those pieces |
@@ -297,6 +304,7 @@ python3 test_kids_window.py --arcade
 python3 test_kids_window.py --arcade-gallery
 python3 test_kids_window.py --whack
 python3 test_kids_window.py --balloon
+python3 test_kids_window.py --fishing
 KIDS_SHOT_DIR=/tmp/shots python3 test_kids_window.py --arcade-screenshots
 ```
 

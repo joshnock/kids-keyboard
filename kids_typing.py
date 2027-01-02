@@ -1824,9 +1824,7 @@ def _paint_anchored(ctx, pixbuf, canvas, anchor, kx, ky, scale, flip=False):
     ctx.scale(scale, scale)
     if flip:
         ctx.scale(-1, 1)
-        ctx.translate(-(canvas[0] - anchor[0]), -anchor[1])
-    else:
-        ctx.translate(-anchor[0], -anchor[1])
+    ctx.translate(-anchor[0], -anchor[1])
     ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
     Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
     source = ctx.get_source()
@@ -1902,6 +1900,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
 
     SPRITES = {
         "balloon_pop": ("balloon", "burst", "background"),
+        "letter_fishing": ("fish", "background", "splash"),
     }
 
     def __init__(self, game_id):
@@ -1911,6 +1910,9 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         self.last_update = GLib.get_monotonic_time()
         self.timer_id = None
         self.on_events = None
+        self.theme = "simple"
+        self.picture = None
+        self.picture_word = None
         self.sprites = _load_arcade_folder(game_id) or _load_arcade_sprites(
             game_id, self.SPRITES.get(game_id, ())
         )
@@ -1936,6 +1938,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         if self.game is not None:
             if self.game_id == "balloon_pop":
                 kids_arcade.update_balloon_pop(self.game, dt)
+            elif self.game_id == "letter_fishing":
+                kids_arcade.update_letter_fishing(self.game, dt)
             self.flush_events()
         self.queue_draw()
         return True
@@ -1946,6 +1950,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         hit = False
         if self.game_id == "balloon_pop":
             hit = kids_arcade.type_balloon_pop(self.game, char)
+        elif self.game_id == "letter_fishing":
+            hit = kids_arcade.type_letter_fishing(self.game, char)
         self.flush_events()
         self.queue_draw()
         return hit
@@ -1960,6 +1966,8 @@ class MiniArcadeWidget(Gtk.DrawingArea):
     def _draw(self, _area, ctx, width, height):
         if self.game_id == "balloon_pop":
             self._draw_balloons(ctx, width, height)
+        elif self.game_id == "letter_fishing":
+            self._draw_fishing(ctx, width, height)
 
     def _draw_balloons(self, ctx, width, height):
         background = self.sprites.get("backgrounds/bg_sky_day") or self.sprites.get("background")
@@ -2061,6 +2069,172 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         ctx.move_to(width - extents.width - 20, 46)
         ctx.show_text(label)
 
+    def _fishing_picture(self, word):
+        if word == self.picture_word:
+            return self.picture
+        self.picture_word = word
+        self.picture = None
+        path = word_picture_path(word, self.theme or "simple")
+        if not path:
+            return None
+        try:
+            from gi.repository import GdkPixbuf
+            self.picture = GdkPixbuf.Pixbuf.new_from_file(path)
+        except Exception:
+            self.picture = None
+        return self.picture
+
+    def _draw_fishing(self, ctx, width, height):
+        background = self.sprites.get("backgrounds/bg_sunny_pond") or self.sprites.get("background")
+        if background is not None:
+            _paint_sprite_cover(ctx, background, width, height)
+        else:
+            ctx.set_source_rgb(0.22, 0.48, 0.68)
+            ctx.rectangle(0, 0, width, height * 0.28)
+            ctx.fill()
+            ctx.set_source_rgb(0.18, 0.48, 0.72)
+            ctx.rectangle(0, height * 0.28, width, height * 0.72)
+            ctx.fill()
+        if self.game is None:
+            return
+        view = kids_arcade.get_fishing_state(self.game)
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        fish_meas = meas.get("fish") or {}
+        canvas = fish_meas.get("canvas_1x") or [256, 192]
+        anchor = (fish_meas.get("anchor_1x") or {}).get("body_centre") or [140, 96]
+        fish_scale = 0.85 * fit
+        sprites = fish_meas.get("sprites") or {}
+        sample = next(iter(sprites.values()), {})
+        letter_box = (sample.get("letter_box") or {}).get("1x") or {
+            "cx": 130.0,
+            "cy": 96.0,
+            "w": 84,
+            "h": 82,
+        }
+        letter_size = float((sample.get("letter_box") or {}).get("recommended_font_px_1x") or 69)
+        letter_fill = (sample.get("letter_box") or {}).get("letter_color") or "#2C2416"
+        wiggle = 0.0
+        if view["wiggle"] > 0:
+            wiggle = math.sin(view["wiggle"] * 28) * 10
+        for fish in view["fish"]:
+            x = fish["x"] * width + wiggle
+            y = fish["y"] * height
+            size = min(width, height) * 0.16
+            facing_left = fish["direction"] < 0
+            frame = "swim2" if int(fish.get("bob", 0) / 0.32) % 2 else "swim1"
+            if view["catching"] and fish["char"].upper() == (view["word"] or " ")[0].upper():
+                frame = "caught"
+            art = fish.get("art") or "sunny"
+            sprite = self.sprites.get(f"fish/fish_{art}_{frame}") or self.sprites.get("fish")
+            painted = sprite is not None and _paint_anchored(
+                ctx, sprite, canvas, anchor, x, y, fish_scale, flip=facing_left
+            )
+            if not painted:
+                red, green, blue = fish["color"]
+                ctx.set_source_rgb(red, green, blue)
+                ctx.save()
+                ctx.translate(x, y)
+                if facing_left:
+                    ctx.scale(-1, 1)
+                ctx.scale(size * 0.55, size * 0.32)
+                ctx.arc(0, 0, 1, 0, math.tau)
+                ctx.fill()
+                ctx.restore()
+                ctx.set_source_rgb(red, green, blue)
+                tail = -1 if fish["direction"] > 0 else 1
+                ctx.move_to(x + tail * size * 0.42, y)
+                ctx.line_to(x + tail * size * 0.68, y - size * 0.16)
+                ctx.line_to(x + tail * size * 0.68, y + size * 0.16)
+                ctx.close_path()
+                ctx.fill()
+            letter_cx = letter_box["cx"]
+            if facing_left:
+                letter_cx = canvas[0] - letter_cx
+            _draw_arcade_text(
+                ctx,
+                fish["char"],
+                x + (letter_cx - anchor[0]) * fish_scale,
+                y + (letter_box["cy"] - anchor[1]) * fish_scale,
+                letter_size * fish_scale,
+                letter_box["w"] * fish_scale * 0.92,
+                letter_box["h"] * fish_scale,
+                letter_fill,
+            )
+            if frame == "caught":
+                splash = self.sprites.get("fx/catch_splash")
+                if splash is not None:
+                    _paint_anchored(ctx, splash, [256, 192], [128, 96], x, y, fish_scale)
+        self._draw_fishing_prompt(ctx, view, width, height, fit)
+        if view["catching"] and view["phrase"]:
+            frame = meas.get("prompt_frame") or {}
+            strip = (frame.get("label_strip_box") or {})
+            _draw_arcade_text(
+                ctx,
+                view["phrase"],
+                width / 2,
+                height * 0.34,
+                40 * fit,
+                width * 0.7,
+                48 * fit,
+                "#2C2416",
+            )
+        label = f"Fish {view['score']}"
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        _select_arcade_font(ctx)
+        ctx.set_font_size(28)
+        extents = ctx.text_extents(label)
+        ctx.move_to(width - extents.width - 20, 46)
+        ctx.show_text(label)
+
+    def _draw_fishing_prompt(self, ctx, view, width, height, fit):
+        meas = (self.measurements or {}).get("prompt_frame") or {}
+        frame = self.sprites.get("ui/prompt_frame")
+        canvas = meas.get("canvas_1x") or [320, 376]
+        box = (meas.get("picture_box") or {}).get("1x") or {"x": 41, "y": 41, "w": 238, "h": 238, "cx": 160, "cy": 160}
+        scale = 0.68 * fit
+        ox, oy = 28 * fit, 22 * fit
+        if frame is not None:
+            _paint_anchored(ctx, frame, canvas, [0, 0], ox, oy, scale)
+        picture = self._fishing_picture(view["word"])
+        pic_cx = ox + box["cx"] * scale
+        pic_cy = oy + box["cy"] * scale
+        if picture is not None:
+            pic_scale = float(meas.get("word_picture_256_scale") or 0.85)
+            if picture.get_width() >= 512:
+                pic_scale = float(meas.get("word_picture_512_scale_1x") or 0.42)
+            draw = pic_scale * scale
+            ctx.save()
+            ctx.translate(pic_cx, pic_cy)
+            ctx.scale(draw, draw)
+            Gdk.cairo_set_source_pixbuf(
+                ctx, picture, -picture.get_width() / 2, -picture.get_height() / 2
+            )
+            ctx.paint()
+            ctx.restore()
+        elif frame is None:
+            pic_size = min(width, height) * 0.22
+            ctx.set_source_rgb(0.12, 0.1, 0.08)
+            _select_arcade_font(ctx)
+            ctx.set_font_size(36)
+            label = view["word"] or ""
+            extents = ctx.text_extents(label)
+            ctx.move_to(width / 2 - extents.width / 2, height * 0.16)
+            ctx.show_text(label)
+        strip = (meas.get("label_strip_box") or {}).get("1x")
+        if strip and view.get("word"):
+            font = float((meas.get("label_strip_box") or {}).get("recommended_font_px_1x") or 35)
+            _draw_arcade_text(
+                ctx,
+                view["word"].upper(),
+                ox + strip["cx"] * scale,
+                oy + strip["cy"] * scale,
+                font * scale,
+                strip["w"] * scale * 0.92,
+                strip["h"] * scale,
+                (meas.get("label_strip_box") or {}).get("letter_color") or "#2C2416",
+            )
+
 
 class KidsWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
@@ -2144,6 +2318,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         self.stack.add_named(self._letter_invaders_page(), "letter_invaders")
         self.stack.add_named(self._whack_page(), "whack_a_mole")
         self.stack.add_named(self._mini_arcade_page("balloon_pop"), "balloon_pop")
+        self.stack.add_named(self._mini_arcade_page("letter_fishing"), "letter_fishing")
         self.stack.add_named(self._password_page(), "password")
         self.stack.add_named(self._settings_page(), "settings")
         self.stack.set_visible_child_name("loading")
@@ -2817,6 +2992,8 @@ class KidsWindow(Gtk.ApplicationWindow):
             self.show_whack_a_mole()
         elif game_id == "balloon_pop":
             self.show_balloon_pop()
+        elif game_id == "letter_fishing":
+            self.show_letter_fishing()
         else:
             self.show_letter_invaders()
 
@@ -2836,7 +3013,7 @@ class KidsWindow(Gtk.ApplicationWindow):
         return widget
 
     def _stop_arcade_games(self):
-        for name in ("letter_invaders_widget", "whack_widget", "balloon_pop_widget"):
+        for name in ("letter_invaders_widget", "whack_widget", "balloon_pop_widget", "letter_fishing_widget"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.stop()
@@ -3384,7 +3561,7 @@ class KidsWindow(Gtk.ApplicationWindow):
 
     def _on_back_clicked(self):
         """The Arcade button returns to the gallery. Other screens go home."""
-        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop"):
+        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing"):
             self.show_arcade()
             return
         self.show_home()
@@ -3417,13 +3594,62 @@ class KidsWindow(Gtk.ApplicationWindow):
         widget.start()
         self.stack.set_visible_child_name(game_id)
 
-    def _on_mini_arcade_events(self, events):
-        if self.mode != "balloon_pop":
+    def show_letter_fishing(self):
+        """Start Letter Fishing with this profile's unlocked Wordsmith words."""
+        words = kids_practice.unlocked_words(self.active_profile.word_level)
+        self._start_mini_arcade(
+            "letter_fishing",
+            kids_arcade.create_letter_fishing(
+                difficulty=self._arcade_difficulty(),
+                words=words,
+            ),
+        )
+        self.letter_fishing_widget.theme = self.active_profile.theme or "simple"
+        self.letter_fishing_widget.picture_word = None
+
+    def _release_fishing_catch(self, serial):
+        """Deal the next picture only after the catch phrase has finished."""
+        if serial != getattr(self, "_fishing_serial", 0) or self.mode != "letter_fishing":
+            return False
+        game = self.letter_fishing_widget.game
+        if game is not None:
+            game.hold_speech = False
+        return False
+
+    def _speak_fishing_catch(self, word):
+        """Stop the target word, then speak the catch before the next round."""
+        game = self.letter_fishing_widget.game
+        if game is not None:
+            game.hold_speech = True
+        self._fishing_serial = getattr(self, "_fishing_serial", 0) + 1
+        serial = self._fishing_serial
+        speaker = getattr(self, "speaker", None)
+        phrase = kids_arcade.fishing_phrase(word)
+        if speaker is None or not phrase:
+            self._release_fishing_catch(serial)
             return
-        for kind, value in events:
-            if kind == "popped":
-                self._say_arcade_letter(value)
-                self._play_arcade_sound(kids_arcade.balloon_hit_sound(self.balloon_pop_widget.game))
+        speaker.stop()
+        speaker.say(phrase, on_done=lambda: self._release_fishing_catch(serial))
+        GLib.timeout_add(3000, lambda: self._release_fishing_catch(serial))
+
+    def _on_mini_arcade_events(self, events):
+        if self.mode == "balloon_pop":
+            for kind, value in events:
+                if kind == "popped":
+                    self._say_arcade_letter(value)
+                    self._play_arcade_sound(kids_arcade.balloon_hit_sound(self.balloon_pop_widget.game))
+            return
+        if self.mode == "letter_fishing":
+            for kind, value in events:
+                if kind == "round":
+                    speaker = getattr(self, "speaker", None)
+                    if speaker is not None and value:
+                        speaker.say(value)
+                elif kind == "caught":
+                    self._speak_fishing_catch(value)
+                    self._play_arcade_sound(
+                        kids_arcade.fishing_hit_sound(self.letter_fishing_widget.game)
+                    )
 
     def _update_star_count(self):
         """Update the star count display."""
@@ -4439,7 +4665,7 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._launch_selected_arcade()
                 return True
 
-        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop"):
+        if self.mode in ("letter_invaders", "whack_a_mole", "balloon_pop", "letter_fishing"):
             if keyval == Gdk.KEY_Escape:
                 self.show_arcade()
                 return True
@@ -4490,6 +4716,8 @@ class KidsWindow(Gtk.ApplicationWindow):
                 self._play_arcade_sound(kids_arcade.whack_miss_sound(game))
         elif ch is not None and self.mode == "balloon_pop":
             self.balloon_pop_widget.type_letter(ch)
+        elif ch is not None and self.mode == "letter_fishing":
+            self.letter_fishing_widget.type_letter(ch)
         
         return True
 

@@ -1858,8 +1858,8 @@ def main_arcade_gallery():
                 win.is_window_active = True
                 win._letters_ready()
                 _open_arcade_list(win)
-                if len(win.arcade_tiles) != 3:
-                    raise RuntimeError(f"Expected 3 games, got {len(win.arcade_tiles)}")
+                if len(win.arcade_tiles) != 4:
+                    raise RuntimeError(f"Expected 4 games, got {len(win.arcade_tiles)}")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -2051,6 +2051,72 @@ def main_balloon():
 
         app.connect("activate", activate)
         app.run(["kids-typing-balloon"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_fishing():
+    """Letter Fishing: the picture's first letter catches, a wrong letter wiggles."""
+    import shutil
+    import tempfile
+    import kids_arcade
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-fishing-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-fishing")
+        app = Gtk.Application(application_id="kids.typing.fishing")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(3)
+                if win.mode != "letter_fishing":
+                    raise RuntimeError(f"Should be in letter_fishing, got {win.mode}")
+                game = win.letter_fishing_widget.game
+                if not game.word or not game.fish:
+                    raise RuntimeError("fishing did not deal a picture and fish")
+                pump(0.2)
+                if game.word not in win.speaker.said:
+                    raise RuntimeError(f"the picture word was not spoken: {win.speaker.said}")
+                picture = word_picture_path(game.word, win.active_profile.theme or "simple")
+                if picture is None:
+                    raise RuntimeError(f"no picture for {game.word}")
+                wrong = "q" if game.word[0] != "q" else "x"
+                tap(win, letter_key(wrong), 24)
+                if game.score != 0 or game.wiggle <= 0 or win.mode != "letter_fishing":
+                    raise RuntimeError("a wrong letter should wiggle and keep the round")
+                tap(win, letter_key(game.word[0]), 38)
+                if game.score != 1:
+                    raise RuntimeError("the picture's first letter did not catch the fish")
+                phrase = kids_arcade.fishing_phrase(game.word)
+                if phrase not in win.speaker.said:
+                    raise RuntimeError(f"catch phrase was not spoken: {win.speaker.said}")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or win.letter_fishing_widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop fishing and return to the gallery")
+                failed["v"] = ""
+                print("FISHING_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"FISHING_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-fishing"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -2720,7 +2786,7 @@ if __name__ == "__main__":
         # Whack-a-Mole checks. They need their own processes because GTK can
         # run one app.
         if os.environ.get("KIDS_CI") == "1":
-            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon"):
+            for flag in ("--arcade-gallery", "--difficulty-persist", "--whack", "--balloon", "--fishing"):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
         main_arcade_gallery()
@@ -2730,6 +2796,8 @@ if __name__ == "__main__":
         main_whack()
     elif "--balloon" in sys.argv:
         main_balloon()
+    elif "--fishing" in sys.argv:
+        main_fishing()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:

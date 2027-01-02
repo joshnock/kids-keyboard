@@ -1,0 +1,741 @@
+{
+  "fish": {
+    "canvas_1x": [
+      256,
+      192
+    ],
+    "canvas_2x": [
+      512,
+      384
+    ],
+    "facing": "right",
+    "anchor_1x": {
+      "body_centre": [
+        140,
+        96
+      ],
+      "mouth_hook_point": [
+        232,
+        98
+      ]
+    },
+    "anchor_2x": {
+      "body_centre": [
+        280,
+        192
+      ],
+      "mouth_hook_point": [
+        464,
+        196
+      ]
+    },
+    "sprites": {
+      "fish_sunny_swim1": {
+        "color": "sunny",
+        "frame": "swim1",
+        "body_fill": "#FFD44D",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_sunny_swim2": {
+        "color": "sunny",
+        "frame": "swim2",
+        "body_fill": "#FFD44D",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_sunny_caught": {
+        "color": "sunny",
+        "frame": "caught",
+        "body_fill": "#FFD44D",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_berry_swim1": {
+        "color": "berry",
+        "frame": "swim1",
+        "body_fill": "#FF94C8",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_berry_swim2": {
+        "color": "berry",
+        "frame": "swim2",
+        "body_fill": "#FF94C8",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_berry_caught": {
+        "color": "berry",
+        "frame": "caught",
+        "body_fill": "#FF94C8",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_mint_swim1": {
+        "color": "mint",
+        "frame": "swim1",
+        "body_fill": "#55DBA5",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_mint_swim2": {
+        "color": "mint",
+        "frame": "swim2",
+        "body_fill": "#55DBA5",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_mint_caught": {
+        "color": "mint",
+        "frame": "caught",
+        "body_fill": "#55DBA5",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_lilac_swim1": {
+        "color": "lilac",
+        "frame": "swim1",
+        "body_fill": "#B9A0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_lilac_swim2": {
+        "color": "lilac",
+        "frame": "swim2",
+        "body_fill": "#B9A0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_lilac_caught": {
+        "color": "lilac",
+        "frame": "caught",
+        "body_fill": "#B9A0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_sky_swim1": {
+        "color": "sky",
+        "frame": "swim1",
+        "body_fill": "#66C0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_sky_swim2": {
+        "color": "sky",
+        "frame": "swim2",
+        "body_fill": "#66C0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_sky_caught": {
+        "color": "sky",
+        "frame": "caught",
+        "body_fill": "#66C0FF",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_peach_swim1": {
+        "color": "peach",
+        "frame": "swim1",
+        "body_fill": "#FFB870",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_peach_swim2": {
+        "color": "peach",
+        "frame": "swim2",
+        "body_fill": "#FFB870",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      },
+      "fish_peach_caught": {
+        "color": "peach",
+        "frame": "caught",
+        "body_fill": "#FFB870",
+        "letter_box": {
+          "fill": "#FFFFFF",
+          "letter_color": "#2C2416",
+          "contrast_ratio": 15.32,
+          "recommended_font_px_1x": 69,
+          "1x": {
+            "x": 88,
+            "y": 55,
+            "w": 84,
+            "h": 82,
+            "cx": 130.0,
+            "cy": 96.0
+          },
+          "2x": {
+            "x": 176,
+            "y": 110,
+            "w": 168,
+            "h": 164,
+            "cx": 260.0,
+            "cy": 192.0
+          },
+          "flat_and_visible_1x": true,
+          "flat_and_visible_2x": true
+        },
+        "coral_pct": 0.0
+      }
+    }
+  },
+  "rig": {
+    "hook": {
+      "canvas_1x": [
+        96,
+        128
+      ],
+      "canvas_2x": [
+        192,
+        256
+      ],
+      "line_attach_1x": [
+        48,
+        16
+      ],
+      "line_attach_2x": [
+        96,
+        32
+      ],
+      "fish_catch_point_1x": [
+        28,
+        92
+      ],
+      "fish_catch_point_2x": [
+        56,
+        184
+      ]
+    },
+    "line_tile": {
+      "canvas_1x": [
+        16,
+        64
+      ],
+      "canvas_2x": [
+        32,
+        128
+      ]
+    },
+    "bobber": {
+      "canvas_1x": [
+        64,
+        80
+      ],
+      "canvas_2x": [
+        128,
+        160
+      ],
+      "line_pass_centre_1x": [
+        32,
+        40
+      ],
+      "line_pass_centre_2x": [
+        64,
+        80
+      ]
+    }
+  },
+  "prompt_frame": {
+    "canvas_1x": [
+      320,
+      376
+    ],
+    "canvas_2x": [
+      640,
+      752
+    ],
+    "picture_box": {
+      "fill": "#FFF6EA",
+      "letter_color": "#2C2416",
+      "contrast_ratio": 14.31,
+      "recommended_font_px_1x": 200,
+      "1x": {
+        "x": 41,
+        "y": 41,
+        "w": 238,
+        "h": 238,
+        "cx": 160.0,
+        "cy": 160.0
+      },
+      "2x": {
+        "x": 82,
+        "y": 82,
+        "w": 476,
+        "h": 476,
+        "cx": 320.0,
+        "cy": 320.0
+      },
+      "flat_and_visible_1x": true,
+      "flat_and_visible_2x": true
+    },
+    "word_picture_256_scale": 0.85,
+    "word_picture_512_scale_1x": 0.42,
+    "label_strip_box": {
+      "fill": "#FFFFFF",
+      "letter_color": "#2C2416",
+      "contrast_ratio": 15.32,
+      "recommended_font_px_1x": 35,
+      "1x": {
+        "x": 45,
+        "y": 305,
+        "w": 230,
+        "h": 42,
+        "cx": 160.0,
+        "cy": 326.0
+      },
+      "2x": {
+        "x": 90,
+        "y": 610,
+        "w": 460,
+        "h": 84,
+        "cx": 320.0,
+        "cy": 652.0
+      },
+      "flat_and_visible_1x": true,
+      "flat_and_visible_2x": true
+    }
+  },
+  "backgrounds": {
+    "bg_sunny_pond": {
+      "size_1x": [
+        1280,
+        800
+      ],
+      "mode_1x": "RGB",
+      "size_2x": [
+        2560,
+        1600
+      ],
+      "mode_2x": "RGB",
+      "play_area_mean_luma": 196.0,
+      "play_area_luma_std": 10.5
+    },
+    "bg_golden_pond": {
+      "size_1x": [
+        1280,
+        800
+      ],
+      "mode_1x": "RGB",
+      "size_2x": [
+        2560,
+        1600
+      ],
+      "mode_2x": "RGB",
+      "play_area_mean_luma": 180.8,
+      "play_area_luma_std": 11.3
+    }
+  },
+  "checks": {
+    "all_fish_same_canvas": true,
+    "all_fish_zero_letter_jitter": true,
+    "all_letter_boxes_flat_and_contrast_ge_7": true,
+    "max_fish_coral_pct": 0.0,
+    "prompt_boxes_flat": true,
+    "icon_matches_arcade_canvas": true,
+    "icon_size_1x": [
+      574,
+      292
+    ],
+    "icon_size_2x": [
+      1148,
+      584
+    ],
+    "arcade_ref_size_1x": [
+      574,
+      292
+    ]
+  }
+}

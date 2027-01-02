@@ -698,5 +698,97 @@ class TestBalloonPop(unittest.TestCase):
         self.assertEqual(sky["outline"], "#2C2416")
 
 
+class TestLetterFishing(unittest.TestCase):
+    """Letter Fishing catches the picture's first letter and only wiggles on a miss."""
+
+    def test_unlocked_words_are_used_when_given(self):
+        from kids_arcade import create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish", "frog"), seed=2)
+        self.assertIn(game.word, ("fish", "frog"))
+        letters = [fish.char.upper() for fish in game.fish]
+        self.assertIn(game.word[0].upper(), letters)
+        self.assertGreaterEqual(len(game.fish), 3)
+        self.assertLessEqual(len(game.fish), 4)
+
+    def test_empty_words_fall_back_to_picture_words(self):
+        from kids_arcade import FISHING_FALLBACK_WORDS, create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=(), seed=3)
+        self.assertIn(game.word, FISHING_FALLBACK_WORDS)
+
+    def test_the_first_letter_catches_and_speaks_the_phrase(self):
+        from kids_arcade import create_letter_fishing, fishing_phrase, type_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish",), seed=4)
+        self.assertEqual(game.word, "fish")
+        self.assertTrue(type_letter_fishing(game, "f"))
+        self.assertEqual(game.score, 1)
+        self.assertEqual(fishing_phrase(game.word), "F is for fish!")
+        self.assertIn(("caught", "fish"), game.events)
+
+    def test_a_wrong_letter_wiggles_without_a_penalty(self):
+        from kids_arcade import create_letter_fishing, type_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish",), seed=5)
+        wrong = "q" if game.word[0] != "q" else "x"
+        self.assertFalse(type_letter_fishing(game, wrong))
+        self.assertEqual(game.score, 0)
+        self.assertGreater(game.wiggle, 0)
+        self.assertEqual(game.word, "fish")
+
+    def test_beginner_fish_letters_are_uppercase(self):
+        from kids_arcade import create_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=6)
+        self.assertTrue(all(fish.char.isupper() for fish in game.fish))
+
+    def test_the_next_picture_waits_for_the_catch_phrase(self):
+        from kids_arcade import (
+            FISHING_CATCH_SECONDS,
+            create_letter_fishing,
+            type_letter_fishing,
+            update_letter_fishing,
+        )
+
+        game = create_letter_fishing(difficulty="beginner", words=("fish", "frog"), seed=8)
+        self.assertTrue(type_letter_fishing(game, "f"))
+        self.assertTrue(game.hold_speech)
+        update_letter_fishing(game, FISHING_CATCH_SECONDS + 0.2)
+        self.assertEqual(game.word, "fish")
+        self.assertEqual(game.score, 1)
+        game.hold_speech = False
+        update_letter_fishing(game, 0.05)
+        self.assertNotEqual(game.word, "")
+        self.assertFalse(game.hold_speech)
+        self.assertEqual(game.catch_timer, 0.0)
+
+    def test_fish_keep_swimming(self):
+        from kids_arcade import create_letter_fishing, update_letter_fishing
+
+        game = create_letter_fishing(difficulty="beginner", words=("cat",), seed=7)
+        start = [fish.x for fish in game.fish]
+        update_letter_fishing(game, 0.5)
+        moved = [fish.x for fish in game.fish]
+        self.assertNotEqual(start, moved)
+
+    def test_missing_fishing_art_falls_back(self):
+        from kids_arcade import arcade_sprite_path
+
+        self.assertIsNone(arcade_sprite_path("letter_fishing", "fish", root="/tmp/kids-no-such-art"))
+
+    def test_flipped_fish_letter_centre_comes_from_measurements(self):
+        from kids_arcade import arcade_measurements
+
+        data = arcade_measurements("letter_fishing")
+        box = data["fish"]["sprites"]["fish_sunny_swim1"]["letter_box"]["1x"]
+        canvas_w = data["fish"]["canvas_1x"][0]
+        self.assertEqual(box["cx"], 130.0)
+        self.assertEqual(canvas_w - box["cx"], 126.0)
+        picture = data["prompt_frame"]["picture_box"]["1x"]
+        self.assertEqual((picture["x"], picture["y"], picture["w"], picture["h"]), (41, 41, 238, 238))
+        self.assertEqual(data["prompt_frame"]["word_picture_256_scale"], 0.85)
+
+
 if __name__ == "__main__":
     unittest.main()
