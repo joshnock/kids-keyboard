@@ -1858,8 +1858,8 @@ def main_arcade_gallery():
                 win.is_window_active = True
                 win._letters_ready()
                 _open_arcade_list(win)
-                if len(win.arcade_tiles) != 6:
-                    raise RuntimeError(f"Expected 6 games, got {len(win.arcade_tiles)}")
+                if len(win.arcade_tiles) != 7:
+                    raise RuntimeError(f"Expected 7 games, got {len(win.arcade_tiles)}")
                 if _selected_tiles(win) != [0]:
                     raise RuntimeError(f"Letter Invaders should start selected, got {_selected_tiles(win)}")
 
@@ -2240,6 +2240,63 @@ def main_tune():
 
         app.connect("activate", activate)
         app.run(["kids-typing-tune"])
+        if failed["v"] is None:
+            print("CHECKS_FAILED", flush=True)
+            raise SystemExit(1)
+        if failed["v"]:
+            raise SystemExit(1)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main_rockets():
+    """Word Rockets: type a falling word, and Escape returns to the gallery."""
+    import shutil
+    import tempfile
+
+    temp_dir = tempfile.mkdtemp(prefix="kids-typing-rockets-")
+    os.environ["XDG_DATA_HOME"] = temp_dir
+    try:
+        GLib.set_prgname("kids-typing-rockets")
+        app = Gtk.Application(application_id="kids.typing.rockets")
+        failed = {"v": None}
+
+        def activate(_app):
+            try:
+                win = KidsWindow(app)
+                win.speaker = FakeSpeaker()
+                win.is_active = lambda: True
+                win.is_window_active = True
+                win._letters_ready()
+                _open_arcade_list(win)
+                win._activate_arcade_tile(6)
+                if win.mode != "word_rockets":
+                    raise RuntimeError(f"Should be in word_rockets, got {win.mode}")
+                game = win.word_rockets_widget.game
+                game.spawn_timer = 0
+                pump(0.3)
+                live = [item for item in game.words if item.hit_timer <= 0]
+                if not live:
+                    raise RuntimeError("the game loop did not release a word")
+                word = live[0]
+                for char in word.word:
+                    tap(win, letter_key(char), 38)
+                if game.score != 1 or word.typed != len(word.word):
+                    raise RuntimeError("typing the falling word did not fire a rocket")
+                press(win, Gdk.KEY_Escape, 9)
+                release(win, Gdk.KEY_Escape, 9)
+                if win.mode != "arcade_list" or win.word_rockets_widget.timer_id is not None:
+                    raise RuntimeError("Escape should stop Word Rockets and return to the gallery")
+                failed["v"] = ""
+                print("ROCKETS_OK", flush=True)
+            except Exception as exc:
+                failed["v"] = str(exc)
+                print(f"ROCKETS_FAILED: {exc}", flush=True)
+                traceback.print_exc()
+            app.quit()
+
+        app.connect("activate", activate)
+        app.run(["kids-typing-rockets"])
         if failed["v"] is None:
             print("CHECKS_FAILED", flush=True)
             raise SystemExit(1)
@@ -2917,6 +2974,7 @@ if __name__ == "__main__":
                 "--fishing",
                 "--frog",
                 "--tune",
+                "--rockets",
             ):
                 subprocess.check_call([sys.executable, __file__, flag])
     elif "--arcade-gallery" in sys.argv:
@@ -2933,6 +2991,8 @@ if __name__ == "__main__":
         main_frog()
     elif "--tune" in sys.argv:
         main_tune()
+    elif "--rockets" in sys.argv:
+        main_rockets()
     elif "--arcade-screenshots" in sys.argv:
         main_arcade_screenshots()
     elif "--hint-keyboard" in sys.argv:

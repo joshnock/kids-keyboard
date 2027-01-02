@@ -2,7 +2,7 @@
 Arcade mode game logic for Kids Keyboard.
 
 Pure game state management, testable without GTK or display.
-Letter Invaders, Whack-a-Mole, Balloon Pop, Letter Fishing, Frog Hop, and Copy the Tune live here. Drawing stays in the window.
+Letter Invaders, Whack-a-Mole, Balloon Pop, Letter Fishing, Frog Hop, Copy the Tune, and Word Rockets live here. Drawing stays in the window.
 """
 import json
 import random
@@ -49,6 +49,12 @@ ARCADE_GAMES = (
         "title": "Copy the Tune",
         "icon": "🎵",
         "blurb": "Watch the letters, then type them back!",
+    },
+    {
+        "id": "word_rockets",
+        "title": "Word Rockets",
+        "icon": "🚀",
+        "blurb": "Type the falling words to launch a rocket!",
     },
 )
 
@@ -1527,6 +1533,190 @@ def get_tune_state(state: CopyTuneState) -> dict:
         "score": state.score,
         "length": len(state.sequence),
         "typed": state.input_index,
+    }
+
+
+ROCKET_FALL_SECONDS = (18.0, 16.0, 14.0, 12.0, 10.0, 8.5)
+ROCKET_SPAWN = (0.12, 0.16, 0.22, 0.30, 0.40, 0.52)
+ROCKET_WORDS = ("cat", "dog", "sun", "fish", "pig", "hat")
+ROCKET_HIT_SECONDS = 0.55
+
+
+@dataclass
+class FallingWord:
+    """One Wordsmith word drifting down toward the ground."""
+    word: str
+    letters: List[str]
+    x: float
+    y: float
+    speed: float
+    typed: int = 0
+    hit_timer: float = 0.0
+
+
+@dataclass
+class WordRocketsState:
+    """Type a falling word to fire a rocket. A word that lands is a gentle miss."""
+    words: List[FallingWord] = field(default_factory=list)
+    pool: tuple = ROCKET_WORDS
+    score: int = 0
+    tier: int = 0
+    streak: int = 0
+    spawn_timer: float = 0.2
+    difficulty: str = "beginner"
+    target: Optional[FallingWord] = None
+    rng: random.Random = field(default_factory=random.Random)
+    sound_rng: random.Random = field(default_factory=random.Random)
+    events: list = field(default_factory=list)
+
+
+def rocket_words(words) -> tuple:
+    cleaned = []
+    for word in words or ():
+        text = str(word).strip().lower()
+        if text and text.isalpha() and text not in cleaned:
+            cleaned.append(text)
+    return tuple(cleaned) if cleaned else ROCKET_WORDS
+
+
+def rocket_fall_speed(tier: int) -> float:
+    index = max(0, min(len(ROCKET_FALL_SECONDS) - 1, int(tier)))
+    return 1.0 / ROCKET_FALL_SECONDS[index]
+
+
+def rocket_spawn_interval(tier: int) -> float:
+    index = max(0, min(len(ROCKET_SPAWN) - 1, int(tier)))
+    return 1.0 / ROCKET_SPAWN[index]
+
+
+def create_word_rockets(difficulty: str = "beginner", words=None, seed: Optional[int] = None) -> WordRocketsState:
+    rng = random.Random(seed) if seed is not None else random.Random()
+    sound_rng = random.Random(None if seed is None else seed + 104729)
+    state = WordRocketsState(
+        pool=rocket_words(words),
+        difficulty=difficulty,
+        rng=rng,
+        sound_rng=sound_rng,
+        tier=start_tier(difficulty),
+    )
+    state.spawn_timer = 0.0
+    return state
+
+
+def _spawn_rocket_word(state: WordRocketsState):
+    from kids_logic import display_letters
+
+    live = [item for item in state.words if item.hit_timer <= 0]
+    if len(live) >= 4:
+        return
+    word = state.rng.choice(state.pool)
+    state.words.append(
+        FallingWord(
+            word=word,
+            letters=display_letters(word, state.difficulty, state.rng),
+            x=state.rng.uniform(0.16, 0.84),
+            y=0.08,
+            speed=rocket_fall_speed(state.tier),
+        )
+    )
+    state.events.append(("spawned", word))
+
+
+def update_word_rockets(state: WordRocketsState, dt: float):
+    if dt < 0:
+        return
+    state.spawn_timer -= dt
+    if state.spawn_timer <= 0:
+        _spawn_rocket_word(state)
+        state.spawn_timer = rocket_spawn_interval(state.tier)
+    kept = []
+    for item in state.words:
+        if item.hit_timer > 0:
+            item.hit_timer -= dt
+            if item.hit_timer > 0:
+                kept.append(item)
+            continue
+        item.y += item.speed * dt
+        if item.y >= 0.92:
+            if state.target is item:
+                state.target = None
+            state.streak = 0
+            state.events.append(("landed", item.word))
+            continue
+        kept.append(item)
+    state.words = kept
+
+
+def _rocket_target(state: WordRocketsState, letter: str):
+    if state.target is not None and state.target in state.words and state.target.hit_timer <= 0:
+        return state.target
+    matches = [
+        item
+        for item in state.words
+        if item.hit_timer <= 0 and item.typed == 0 and item.word[0].upper() == letter
+    ]
+    if not matches:
+        return None
+    return max(matches, key=lambda item: item.y)
+
+
+def type_word_rockets(state: WordRocketsState, char: str) -> bool:
+    """Advance the targeted word. A finished word launches a rocket."""
+    letter = (char or "").upper()
+    if not letter:
+        return False
+    target = _rocket_target(state, letter)
+    if target is None:
+        state.streak = 0
+        state.events.append(("miss", char))
+        return False
+    expected = target.word[target.typed].upper()
+    if letter != expected:
+        target.typed = 0
+        state.target = None
+        state.streak = 0
+        state.events.append(("miss", char))
+        return False
+    target.typed += 1
+    state.target = target
+    state.events.append(("typed", target.letters[target.typed - 1]))
+    if target.typed >= len(target.word):
+        target.hit_timer = ROCKET_HIT_SECONDS
+        state.target = None
+        state.score += 1
+        state.streak = min(TIER_RUN, state.streak + 1)
+        state.events.append(("hit", target.word))
+        if state.streak >= TIER_RUN and state.tier < len(ROCKET_FALL_SECONDS) - 1:
+            state.tier += 1
+            state.streak = 0
+            state.events.append(("graduated", state.tier))
+        return True
+    return True
+
+
+def rocket_hit_sound(state: WordRocketsState) -> str:
+    return state.sound_rng.choice(HIT_SOUNDS)
+
+
+def get_rockets_state(state: WordRocketsState) -> dict:
+    drawn = []
+    for item in state.words:
+        drawn.append(
+            {
+                "word": item.word,
+                "letters": list(item.letters),
+                "typed": item.typed,
+                "x": item.x,
+                "y": item.y,
+                "hit": item.hit_timer > 0,
+                "targeted": state.target is item,
+            }
+        )
+    return {
+        "words": drawn,
+        "score": state.score,
+        "tier": state.tier,
+        "streak": state.streak,
     }
 
 
