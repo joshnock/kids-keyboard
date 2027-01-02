@@ -4,6 +4,7 @@ Arcade mode game logic for Kids Keyboard.
 Pure game state management, testable without GTK or display.
 Letter Invaders, Whack-a-Mole, and Balloon Pop live here. Drawing stays in the window.
 """
+import json
 import random
 import math
 from dataclasses import dataclass, field
@@ -747,6 +748,28 @@ def arcade_sprite_path(game_id: str, name: str, root=None, prefer_2x: bool = Tru
     return None
 
 
+_MEASUREMENTS = {}
+
+
+def arcade_measurements(game_id: str, root=None):
+    """Anchors, letter boxes, and layout from assets/arcade/<game_id>/measurements.json."""
+    if not game_id or ".." in game_id or "/" in game_id:
+        return None
+    base = Path(root) if root is not None else Path(__file__).resolve().parent / "assets" / "arcade" / game_id
+    path = base / "measurements.json"
+    key = str(path)
+    if key in _MEASUREMENTS:
+        return _MEASUREMENTS[key]
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    _MEASUREMENTS[key] = data
+    return data
+
+
 BALLOON_COLORS = (
     (0.93, 0.33, 0.38),
     (0.98, 0.62, 0.22),
@@ -758,13 +781,15 @@ BALLOON_COLORS = (
 BALLOON_PACE = {
     "beginner": {"interval": 2.2, "rise": 12.0, "max_up": 3},
     "medium": {"interval": 1.6, "rise": 9.0, "max_up": 4},
-    "advanced": {"interval": 1.2, "rise": 7.0, "max_up": 5},
+    "advanced": {"interval": 1.2, "rise": 7.0, "max_up": 4},
 }
+BALLOON_ART = ("pink", "peach", "sky", "mint", "lilac", "lemon")
 BALLOON_POP_SECONDS = 0.45
-# Matches the drawn balloon: the body reaches about 0.07 of the playfield
-# above or below its center, and the string reaches about 0.12 below it.
-BALLOON_BODY = 0.07
-BALLOON_STRING = 0.12
+# Matches the drawn balloon at the art scale: the body sits above the letter
+# center, and the string reaches below it.
+BALLOON_BODY = 0.15
+BALLOON_STRING = 0.30
+BALLOON_SPAWN_Y = 1.0 + BALLOON_STRING
 
 
 @dataclass
@@ -779,6 +804,7 @@ class Balloon:
     phase: float = 0.0
     popping: bool = False
     pop_timer: float = 0.0
+    art: str = "pink"
 
 
 @dataclass
@@ -817,15 +843,17 @@ def _spawn_balloon(state: BalloonPopState):
         if char.upper() not in showing:
             break
         char = random_display_letter(state.difficulty, state.rng)
+    color_index = state.rng.randrange(len(BALLOON_COLORS))
     state.balloons.append(
         Balloon(
             char=char,
             x=state.rng.uniform(0.12, 0.88),
-            y=1.08,
+            y=BALLOON_SPAWN_Y,
             speed=1.0 / pace["rise"],
-            color=state.rng.choice(BALLOON_COLORS),
+            color=BALLOON_COLORS[color_index],
             sway=state.rng.uniform(0.012, 0.03),
             phase=state.rng.uniform(0.0, math.tau),
+            art=BALLOON_ART[color_index],
         )
     )
     state.events.append(("spawned", char))
@@ -851,7 +879,7 @@ def update_balloon_pop(state: BalloonPopState, dt: float):
         balloon.y -= balloon.speed * dt
         balloon.x += math.sin(balloon.phase) * balloon.sway * dt
         balloon.x = min(0.92, max(0.08, balloon.x))
-        if balloon.y > -0.12:
+        if balloon.y > -BALLOON_BODY:
             kept.append(balloon)
     state.balloons = kept
 
@@ -904,6 +932,8 @@ def get_balloons_state(state: BalloonPopState) -> List[dict]:
                 "x": balloon.x,
                 "y": balloon.y,
                 "color": balloon.color,
+                "art": balloon.art,
+                "phase": balloon.phase,
                 "popping": balloon.popping,
                 "pop_progress": progress,
             }

@@ -30,6 +30,7 @@ import random
 import sys
 import time
 import threading
+from pathlib import Path
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 if APP_DIR not in sys.path:
@@ -1708,6 +1709,163 @@ def _load_arcade_sprites(game_id, names):
     return sprites
 
 
+def _load_arcade_folder(game_id):
+    """Load every runtime PNG in the game folder, preferring the @2x file."""
+    folder = Path(APP_DIR) / "assets" / "arcade" / game_id
+    if not folder.is_dir():
+        return {}
+    names = set()
+    for path in folder.rglob("*.png"):
+        rel = path.relative_to(folder).as_posix()
+        if rel.endswith("@2x.png"):
+            names.add(rel[: -len("@2x.png")])
+        elif rel.endswith(".png"):
+            names.add(rel[: -len(".png")])
+    return _load_arcade_sprites(game_id, sorted(names))
+
+
+_ARCADE_NUNITO = None
+
+
+def _arcade_has_nunito():
+    global _ARCADE_NUNITO
+    if _ARCADE_NUNITO is None:
+        _ARCADE_NUNITO = False
+        if PangoCairo is not None:
+            try:
+                names = [family.get_name().lower() for family in Pango.FontMap.get_default().list_families()]
+                _ARCADE_NUNITO = "nunito" in names
+            except Exception:
+                _ARCADE_NUNITO = False
+    return _ARCADE_NUNITO
+
+
+def _select_arcade_font(ctx):
+    if _arcade_has_nunito():
+        ctx.select_font_face("Nunito", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    else:
+        ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+
+
+def _hex_rgb(value, fallback):
+    text = (value or "").lstrip("#")
+    if len(text) != 6:
+        return fallback
+    return tuple(int(text[index : index + 2], 16) / 255 for index in (0, 2, 4))
+
+
+def _draw_arcade_text(ctx, text, cx, cy, size, max_w, max_h, fill, outline=None, outline_ratio=0.05):
+    """Draw a letter or word centred on its ink, shrinking it to stay inside the box."""
+    if not text:
+        return
+    ctx.save()
+    ink = _hex_rgb(fill, kids_arcade.WHACK_LETTER_INK)
+    stroke = _hex_rgb(outline, kids_arcade.WHACK_LETTER_INK) if outline else None
+    if PangoCairo is not None and _arcade_has_nunito():
+        layout = PangoCairo.create_layout(ctx)
+        layout.set_text(text, -1)
+        desc = Pango.FontDescription.from_string("Nunito Black")
+
+        def extents(font_size):
+            desc.set_absolute_size(font_size * Pango.SCALE)
+            layout.set_font_description(desc)
+            return layout.get_pixel_extents()[0]
+
+        ink_box = extents(size)
+        pad = 2 * outline_ratio * size if stroke else 0
+        factor = min(1.0, max_w / max(ink_box.width + pad, 1), max_h / max(ink_box.height + pad, 1))
+        if factor < 1.0:
+            size *= factor
+            ink_box = extents(size)
+        ctx.move_to(cx - ink_box.x - ink_box.width / 2, cy - ink_box.y - ink_box.height / 2)
+        if stroke:
+            PangoCairo.layout_path(ctx, layout)
+            ctx.set_source_rgb(*stroke)
+            ctx.set_line_width(2 * outline_ratio * size)
+            ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.stroke_preserve()
+            ctx.set_source_rgb(*ink)
+            ctx.fill()
+        else:
+            ctx.set_source_rgb(*ink)
+            PangoCairo.show_layout(ctx, layout)
+    else:
+        _select_arcade_font(ctx)
+        ctx.set_font_size(size)
+        ext = ctx.text_extents(text)
+        pad = 2 * outline_ratio * size if stroke else 0
+        factor = min(1.0, max_w / max(ext.width + pad, 1), max_h / max(ext.height + pad, 1))
+        if factor < 1.0:
+            size *= factor
+            ctx.set_font_size(size)
+            ext = ctx.text_extents(text)
+        ctx.move_to(cx - ext.x_bearing - ext.width / 2, cy - ext.y_bearing - ext.height / 2)
+        if stroke:
+            ctx.text_path(text)
+            ctx.set_source_rgb(*stroke)
+            ctx.set_line_width(2 * outline_ratio * size)
+            ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.stroke_preserve()
+            ctx.set_source_rgb(*ink)
+            ctx.fill()
+        else:
+            ctx.set_source_rgb(*ink)
+            ctx.show_text(text)
+    ctx.restore()
+
+
+def _paint_anchored(ctx, pixbuf, canvas, anchor, kx, ky, scale, flip=False):
+    """Draw a sprite so its 1x anchor lands on (kx, ky)."""
+    if pixbuf is None or not canvas or scale <= 0:
+        return False
+    factor = pixbuf.get_width() / max(canvas[0], 1)
+    ctx.save()
+    ctx.translate(kx, ky)
+    ctx.scale(scale, scale)
+    if flip:
+        ctx.scale(-1, 1)
+        ctx.translate(-(canvas[0] - anchor[0]), -anchor[1])
+    else:
+        ctx.translate(-anchor[0], -anchor[1])
+    ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
+    Gdk.cairo_set_source_pixbuf(ctx, pixbuf, 0, 0)
+    source = ctx.get_source()
+    if source is not None:
+        source.set_filter(cairo.FILTER_GOOD)
+    ctx.paint()
+    ctx.restore()
+    return True
+
+
+def _paint_strip_frame(ctx, pixbuf, frame, frames, cx, cy, frame_size, scale):
+    """Draw one frame of a horizontal strip, centred on (cx, cy)."""
+    if pixbuf is None or frames <= 0 or scale <= 0:
+        return False
+    frame_w, frame_h = frame_size
+    factor = pixbuf.get_height() / max(frame_h, 1)
+    src_w = frame_w * factor
+    src_h = frame_h * factor
+    index = max(0, min(frames - 1, int(frame)))
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(scale, scale)
+    ctx.rectangle(-frame_w / 2, -frame_h / 2, frame_w, frame_h)
+    ctx.clip()
+    ctx.scale(1 / max(factor, 0.001), 1 / max(factor, 0.001))
+    Gdk.cairo_set_source_pixbuf(
+        ctx,
+        pixbuf,
+        -index * src_w - src_w / 2,
+        -src_h / 2,
+    )
+    source = ctx.get_source()
+    if source is not None:
+        source.set_filter(cairo.FILTER_GOOD)
+    ctx.paint()
+    ctx.restore()
+    return True
+
+
 def _paint_sprite(ctx, pixbuf, cx, cy, size):
     if pixbuf is None:
         return False
@@ -1753,7 +1911,10 @@ class MiniArcadeWidget(Gtk.DrawingArea):
         self.last_update = GLib.get_monotonic_time()
         self.timer_id = None
         self.on_events = None
-        self.sprites = _load_arcade_sprites(game_id, self.SPRITES.get(game_id, ()))
+        self.sprites = _load_arcade_folder(game_id) or _load_arcade_sprites(
+            game_id, self.SPRITES.get(game_id, ())
+        )
+        self.measurements = kids_arcade.arcade_measurements(game_id)
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_draw_func(self._draw)
@@ -1801,7 +1962,7 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             self._draw_balloons(ctx, width, height)
 
     def _draw_balloons(self, ctx, width, height):
-        background = self.sprites.get("background")
+        background = self.sprites.get("backgrounds/bg_sky_day") or self.sprites.get("background")
         if background is not None:
             _paint_sprite_cover(ctx, background, width, height)
         else:
@@ -1813,49 +1974,88 @@ class MiniArcadeWidget(Gtk.DrawingArea):
             ctx.fill()
         if self.game is None:
             return
+        meas = self.measurements or {}
+        fit = min(width / 1280, height / 800)
+        scale = float(meas.get("recommended_scale", 1.05)) * fit
+        canvas = meas.get("canvas_1x") or [240, 340]
+        anchor = (meas.get("anchor_1x") or {}).get("knot_centre") or [120, 226]
+        rest_box = ((meas.get("letter_boxes") or {}).get("rest") or {}).get("1x") or {
+            "cx": 120,
+            "cy": 110,
+            "w": 120,
+            "h": 132,
+        }
+        letter_size = float(
+            (((meas.get("letter") or {}).get("alphabet") or {}).get("pink") or {})
+            .get("A", {})
+            .get("font_size_at_scale_1", 114)
+        )
+        frames = ("rest", "wobble_left", "rest", "wobble_right")
+        pops = []
         for balloon in kids_arcade.get_balloons_state(self.game):
             x = balloon["x"] * width
             y = balloon["y"] * height
             size = min(width, height) * 0.16
             if balloon["popping"]:
-                burst = self.sprites.get("burst")
-                if not _paint_sprite(ctx, burst, x, y, size * (1.0 + balloon["pop_progress"])):
-                    ctx.set_source_rgba(1, 0.85, 0.25, max(0.0, 1.0 - balloon["pop_progress"]))
-                    for index in range(8):
-                        angle = index * math.pi / 4
-                        reach = size * (0.25 + balloon["pop_progress"] * 0.7)
-                        ctx.arc(
-                            x + math.cos(angle) * reach,
-                            y + math.sin(angle) * reach,
-                            size * 0.08,
-                            0,
-                            math.tau,
-                        )
-                        ctx.fill()
+                pops.append((balloon, x, y, size))
                 continue
-            sprite = self.sprites.get("balloon")
-            if not _paint_sprite(ctx, sprite, x, y, size):
-                red, green, blue = balloon["color"]
-                ctx.set_source_rgb(red, green, blue)
-                ctx.arc(x, y, size * 0.42, 0, math.tau)
-                ctx.fill()
-                ctx.set_source_rgba(1, 1, 1, 0.35)
-                ctx.arc(x - size * 0.12, y - size * 0.14, size * 0.1, 0, math.tau)
-                ctx.fill()
-                ctx.set_source_rgb(0.35, 0.28, 0.22)
-                ctx.set_line_width(2)
-                ctx.move_to(x, y + size * 0.42)
-                ctx.line_to(x, y + size * 0.72)
-                ctx.stroke()
-            ctx.set_source_rgb(0.17, 0.14, 0.09)
-            ctx.select_font_face("Sans", 0, 1)
-            ctx.set_font_size(size * 0.42)
-            extents = ctx.text_extents(balloon["char"])
-            ctx.move_to(x - extents.width / 2 - extents.x_bearing, y - extents.height / 2 - extents.y_bearing)
-            ctx.show_text(balloon["char"])
+            frame = frames[int((balloon.get("phase", 0.0) / 2.2) / 0.35) % 4]
+            art = balloon.get("art") or "pink"
+            suffix = "" if frame == "rest" else f"_{frame}"
+            sprite = self.sprites.get(f"balloons/balloon_{art}{suffix}")
+            box = ((meas.get("letter_boxes") or {}).get(frame) or {}).get("1x") or rest_box
+            knot_y = y - (rest_box["cy"] - anchor[1]) * scale
+            if sprite is not None and _paint_anchored(ctx, sprite, canvas, anchor, x, knot_y, scale):
+                style = ((meas.get("letter") or {}).get("per_balloon") or {}).get(art) or {}
+                _draw_arcade_text(
+                    ctx,
+                    balloon["char"],
+                    x + (box["cx"] - anchor[0]) * scale,
+                    knot_y + (box["cy"] - anchor[1]) * scale,
+                    letter_size * scale,
+                    box["w"] * scale * (1.0 if style.get("outline") else 0.92),
+                    box["h"] * scale,
+                    style.get("colour") or "#2C2416",
+                    style.get("outline"),
+                )
+                continue
+            red, green, blue = balloon["color"]
+            ctx.set_source_rgb(red, green, blue)
+            ctx.arc(x, y, size * 0.42, 0, math.tau)
+            ctx.fill()
+            ctx.set_source_rgba(1, 1, 1, 0.35)
+            ctx.arc(x - size * 0.12, y - size * 0.14, size * 0.1, 0, math.tau)
+            ctx.fill()
+            ctx.set_source_rgb(0.35, 0.28, 0.22)
+            ctx.set_line_width(2)
+            ctx.move_to(x, y + size * 0.42)
+            ctx.line_to(x, y + size * 0.72)
+            ctx.stroke()
+            _draw_arcade_text(
+                ctx, balloon["char"], x, y, size * 0.42, size * 0.7, size * 0.7, "#2C2416"
+            )
+        strip = meas.get("pop_burst_strip") or {}
+        burst = self.sprites.get("fx/pop_burst_strip") or self.sprites.get("burst")
+        for balloon, x, y, size in pops:
+            frame_count = int(strip.get("frames") or 5)
+            frame = min(frame_count - 1, int(balloon["pop_progress"] * frame_count))
+            frame_size = strip.get("frame_1x") or [320, 320]
+            if not _paint_strip_frame(ctx, burst, frame, frame_count, x, y, frame_size, scale):
+                ctx.set_source_rgba(1, 0.85, 0.25, max(0.0, 1.0 - balloon["pop_progress"]))
+                for index in range(8):
+                    angle = index * math.pi / 4
+                    reach = size * (0.25 + balloon["pop_progress"] * 0.7)
+                    ctx.arc(
+                        x + math.cos(angle) * reach,
+                        y + math.sin(angle) * reach,
+                        size * 0.08,
+                        0,
+                        math.tau,
+                    )
+                    ctx.fill()
         label = f"Balloons {self.game.score}"
-        ctx.set_source_rgb(0.17, 0.14, 0.09)
-        ctx.select_font_face("Sans", 0, 1)
+        ctx.set_source_rgb(*kids_arcade.WHACK_LETTER_INK)
+        _select_arcade_font(ctx)
         ctx.set_font_size(28)
         extents = ctx.text_extents(label)
         ctx.move_to(width - extents.width - 20, 46)
@@ -2552,8 +2752,15 @@ class KidsWindow(Gtk.ApplicationWindow):
         visual = Gtk.Box()
         visual.add_css_class("arcade-game-visual")
         visual.set_vexpand(True)
-        icon = Gtk.Label(label=game["icon"])
-        icon.add_css_class("arcade-game-icon")
+        icon_path = kids_arcade.arcade_sprite_path(game["id"], "icon")
+        if icon_path is not None:
+            icon = Gtk.Picture.new_for_filename(str(icon_path))
+            icon.set_can_shrink(True)
+            icon.set_content_fit(Gtk.ContentFit.CONTAIN)
+            icon.set_size_request(148 if compact else 190, 76 if compact else 100)
+        else:
+            icon = Gtk.Label(label=game["icon"])
+            icon.add_css_class("arcade-game-icon")
         visual.append(icon)
 
         title = Gtk.Label(label=game["title"])
